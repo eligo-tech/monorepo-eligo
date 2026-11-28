@@ -442,6 +442,14 @@ These are enforced in code. Do not route around them.
   plainly is one. People THIS workspace erased are dropped
   (`person_guard`); erasures without a key → nobody proposed. Saved with
   `from_pasted_text` → `source_detail` "aus eingefügtem Anzeigentext".
+  ELI-81 lead checklist (`managers/checklist.py`, no table): Kontaktanfrage
+  (`contact_request`) · Anruf (a call — business/client/conversation — not
+  `not_reached`/`voicemail`) · E-Mail Vorstellung (`intro_email`) · Profile
+  gesendet (`profiles_sent`) · FollowUp (`follow_up`, or a DONE Wiedervorlage),
+  each the earliest entry with its author. `POST /managers/{id}/checklist/{step}`
+  files ONE ordinary note through `log_interaction` (201; already ticked → 200,
+  nothing written); there is no untick. The three new kinds are contact
+  (`CONTACT_INTERACTION_KINDS`, so Kontaktpunkte). Leads rows carry `checklist`.
 
 Full rules, data classification, and the GDPR/SOC 2 obligation map live in
 [`ARCHITECTURE.md`](../ARCHITECTURE.md) at the repo root. Read it before changing

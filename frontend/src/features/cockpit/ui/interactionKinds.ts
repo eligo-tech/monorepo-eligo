@@ -67,6 +67,13 @@ export function interactionLabel(value: string): string {
       return t('Candidate Call')
     case 'message':
       return t('Message')
+    // ELI-81: the lead checklist's own kinds.
+    case 'contact_request':
+      return t('Kontaktanfrage')
+    case 'intro_email':
+      return t('E-Mail Vorstellung')
+    case 'follow_up':
+      return t('FollowUp')
     case 'na':
       return t('NA (nicht erreicht)')
     case 'note':

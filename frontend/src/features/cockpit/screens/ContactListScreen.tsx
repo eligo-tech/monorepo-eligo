@@ -34,6 +34,7 @@ import { DoNotContactChip } from '../erasure/DoNotContact'
 import { NoInterestChip, RemoveLeadButton, ReviveLeadButton } from '../leads/NoInterest'
 import { ManualLeadChip, NewLead } from '../leads/NewLead'
 import { AddPhoneButton, AddPhoneForm } from '../leads/AddLeadPhone'
+import { LeadChecklist } from '../leads/LeadChecklist'
 import { phoneKindLabel } from '../ui/phoneList'
 import { FollowUpForm } from '../ui/FollowUpForm'
 import { CreatedByChip, CreatedByFilter, sortByCreator } from '../ui/createdBy'
@@ -342,6 +343,12 @@ export function ContactRow({
           </span>
         )}
       </div>
+      {/* ELI-81: the five steps, ticked from the notes; a click files one. */}
+      {row.checklist && row.checklist.length > 0 && (
+        <div className="mt-1.5">
+          <LeadChecklist managerId={row.manager_id} steps={row.checklist} onChanged={() => onCalled()} />
+        </div>
+      )}
       {row.jobs && row.jobs.length > 0 && (
         // ELI-37: which job the lead is about — the ads naming them, and the
         // workspace's own job taken from one or owned by them.

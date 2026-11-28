@@ -102,6 +102,21 @@ class ManagerInteractionRead(BaseModel):
         return value if value.tzinfo else value.replace(tzinfo=dt.UTC)
 
 
+class ChecklistStep(BaseModel):
+    """One box of the lead checklist (ELI-81), derived from the record:
+    `at`/`by` name the earliest note or Wiedervorlage behind it."""
+
+    key: str
+    done: bool
+    at: dt.datetime | None = None
+    by: str | None = None
+
+
+class ManagerChecklist(BaseModel):
+    manager_id: uuid.UUID
+    steps: list[ChecklistStep]
+
+
 #: Mobil · Durchwahl · Zentrale · Sonstige (ELI-46); `models.PHONE_KINDS`.
 PhoneKind = Literal["mobile", "direct", "switchboard", "other"]
 
