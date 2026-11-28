@@ -930,7 +930,10 @@ async def log_interaction(
         actor_user_id=actor_user_id,
         actor_name=actor_name,
     )
-    if manager is not None and kind in CONTACT_KINDS:
+    # ELI-80: a call that did not connect is no contact, whatever its kind —
+    # the same rule Tracking's Kontaktpunkte apply.
+    unanswered = payload.outcome in (CallOutcome.NOT_REACHED, CallOutcome.VOICEMAIL)
+    if manager is not None and kind in CONTACT_KINDS and not unanswered:
         _advance_last_contact(manager, occurred_at)
     session.add(interaction)
     if payload.do_not_contact and manager is not None:

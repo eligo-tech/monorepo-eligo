@@ -81,3 +81,31 @@ async def test_a_call_logged_as_not_reached_is_no_contact_point_and_no_call() ->
                                   "next_action_at": "2026-11-20T08:00:00Z"})
     assert await _kpi("contact_points") == 1
     assert await _kpi("business_calls") == 1
+
+
+async def test_an_old_voicemail_row_is_not_counted_either() -> None:
+    """New calls sent as `voicemail` are filed as `not_reached`; rows written
+    before ELI-35 still hold `voicemail` and must count the same."""
+    from app.domain.managers.models import ManagerInteraction
+
+    await create_all()
+    lead = await _a_lead()
+    async with SessionLocal() as s:
+        s.add(ManagerInteraction(tenant_id=TENANT, manager_id=lead, interaction_type="business_call",
+                                 occurred_at=NOV, outcome="voicemail"))
+        await s.commit()
+    assert await _kpi("contact_points") == 0
+    assert await _kpi("business_calls") == 0
+
+
+async def test_a_not_reached_call_does_not_move_the_contact_date() -> None:
+    """„Letzter Kontakt“ follows the same rule as Kontaktpunkte."""
+    await create_all()
+    lead = await _a_lead()
+    async with _api() as client:
+        await _log(client, lead, {"interaction_type": "business_call", "summary": "", "outcome": "not_reached"})
+        profile = await client.get(f"{settings.api_v1_prefix}/managers/{lead}")
+        assert profile.json()["last_contact_at"] is None
+        await _log(client, lead, {"interaction_type": "business_call", "summary": "", "outcome": "meeting_booked"})
+        profile = await client.get(f"{settings.api_v1_prefix}/managers/{lead}")
+    assert (profile.json()["last_contact_at"] or "").startswith("2026-11-15")

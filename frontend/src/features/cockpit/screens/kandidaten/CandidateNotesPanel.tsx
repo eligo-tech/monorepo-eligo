@@ -127,7 +127,9 @@ export function CandidateNotesPanel({
       )}
 
       <ul className="space-y-3">
-        {(rows ?? []).map((row) => (
+        {(rows ?? []).map((row) => {
+          const shown = noteDisplayText(row)
+          return (
           <li key={row.id} className="flex gap-3">
             <div className="w-20 shrink-0 pt-0.5">
               <p className="font-mono text-[11px] text-cockpit-faint">
@@ -136,19 +138,20 @@ export function CandidateNotesPanel({
             </div>
             <div className="min-w-0 flex-1">
               <Chip>{interactionLabel(row.interaction_type)}</Chip>
-              {noteDisplayText(row).text && (
+              {shown.text && (
                 <p
                   className={cn(
                     'mt-1.5 whitespace-pre-wrap text-[13.5px] leading-relaxed text-cockpit-dim',
-                    noteDisplayText(row).fallback && 'font-mono text-[12px] text-cockpit-faint',
+                    shown.fallback && 'font-mono text-[12px] text-cockpit-faint',
                   )}
                 >
-                  {noteDisplayText(row).text}
+                  {shown.text}
                 </p>
               )}
             </div>
           </li>
-        ))}
+          )
+        })}
       </ul>
 
       {rows !== null && rows.length > 0 && (

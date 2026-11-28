@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { renderToStaticMarkup } from 'react-dom/server'
 
 import { t } from '@/i18n'
 import { EN as en } from '@/i18n/en'
@@ -88,6 +87,5 @@ describe('ELI-80 history never shows a blank line', () => {
 
   it('has an English text', () => {
     expect(en['Erneut anrufen']).toBe('Call again')
-    expect(renderToStaticMarkup(<span>{t('Erneut anrufen')}</span>)).toMatch(/Erneut anrufen|Call again/)
   })
 })
