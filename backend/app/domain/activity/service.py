@@ -45,10 +45,18 @@ def _notes(
 
     `manager_id IS NOT NULL` because a briefing note can be filed against a
     mandate with no contact yet, and that is not contact with anybody.
+
+    ELI-80: a call whose outcome says nobody answered (the Leads row files
+    it as `business_call` + `not_reached`; old rows `voicemail`) is the same
+    unanswered call as the kind `na`, and counts the same — not at all.
     """
     return select(ManagerInteraction).where(
         ManagerInteraction.tenant_id == tenant_id,
         ManagerInteraction.manager_id.isnot(None),
+        or_(
+            ManagerInteraction.outcome.is_(None),
+            ManagerInteraction.outcome.not_in(kpi_defs.NOT_REACHED_OUTCOMES),
+        ),
         # Lowercased on both sides: the column holds the source's own
         # capitalisation ("BD Call") alongside the canonical value, and
         # `normalise_interaction_type` lowercases before it maps.

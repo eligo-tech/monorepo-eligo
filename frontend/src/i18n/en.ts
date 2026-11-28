@@ -145,6 +145,8 @@ export const EN: Record<string, string> = {
   'Name: {name}': 'Name: {name}',
   'Neue Kontakte aus dem Markt oder von Hand angelegt — noch keine geprüften Manager. Nach dem Erstkontakt „Zu Managern“.': 'New contacts from Market or entered by hand — not yet vetted managers. After the first contact: "To Managers".',
   'Nicht erreicht': 'Not reached',
+  // ELI-80: the Wiedervorlage after a not-reached note.
+  'Erneut anrufen': 'Call again',
   'Noch kein laufender Prozess — ordnen Sie einem Mandat einen Kandidaten zu, dann erscheint er hier mit allen Schritten zum Bearbeiten.': 'No running process yet — assign a candidate to a mandate and it appears here with every step ready to edit.',
   'Noch kein laufendes Mandat zum Bewerten.': 'No running mandate to score yet.',
   'Noch kein Prozess nach dem Finaltermin.': 'No process past its final interview yet.',

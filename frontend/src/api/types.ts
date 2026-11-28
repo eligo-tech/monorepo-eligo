@@ -530,6 +530,8 @@ export interface ManagerInteractionDTO {
   occurred_at: string
   summary: string | null
   external_source?: string | null
+  /** ELI-22 call outcome (`not_reached`, `call_back`, …), on calls only. */
+  outcome?: string | null
 }
 
 export interface SavedSearchDTO {

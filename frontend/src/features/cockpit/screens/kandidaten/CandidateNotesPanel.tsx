@@ -24,6 +24,8 @@ import { InteractionComposer } from '../../ui/InteractionComposer'
 import { Chip } from '../../ui/primitives'
 import { PersonFollowUps } from '../../followups/PersonFollowUps'
 import { NoteFollowUpOffer, type SavedNote } from '../../followups/NoteFollowUpOffer'
+import { noteDisplayText } from '../../ui/notReached'
+import { cn } from '@/lib/cn'
 import {
   CANDIDATE_INTERACTION_KINDS,
   interactionLabel,
@@ -134,9 +136,14 @@ export function CandidateNotesPanel({
             </div>
             <div className="min-w-0 flex-1">
               <Chip>{interactionLabel(row.interaction_type)}</Chip>
-              {row.summary && (
-                <p className="mt-1.5 whitespace-pre-wrap text-[13.5px] leading-relaxed text-cockpit-dim">
-                  {row.summary}
+              {noteDisplayText(row).text && (
+                <p
+                  className={cn(
+                    'mt-1.5 whitespace-pre-wrap text-[13.5px] leading-relaxed text-cockpit-dim',
+                    noteDisplayText(row).fallback && 'font-mono text-[12px] text-cockpit-faint',
+                  )}
+                >
+                  {noteDisplayText(row).text}
                 </p>
               )}
             </div>
