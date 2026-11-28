@@ -37,7 +37,7 @@ import {
   X,
 } from 'lucide-react'
 import { ApiError, api } from '@/api/client'
-import type { CompanyMarketDTO, ManagerDTO, ManagerInteractionDTO } from '@/api/types'
+import type { ChecklistStepDTO, CompanyMarketDTO, ManagerDTO, ManagerInteractionDTO } from '@/api/types'
 import { cn } from '@/lib/cn'
 import { Chip } from '../ui/primitives'
 import { EraseSection } from '../erasure/EraseSection'
@@ -50,6 +50,7 @@ import { useAsync } from '@/hooks/useAsync'
 import { CareersLink, OpenJobs } from '../ui/OpenJobsList'
 import { InteractionComposer } from '../ui/InteractionComposer'
 import { PersonFollowUps } from '../followups/PersonFollowUps'
+import { LeadChecklist } from '../leads/LeadChecklist'
 import { NoteFollowUpOffer, type SavedNote } from '../followups/NoteFollowUpOffer'
 import { noteDisplayText } from '../ui/notReached'
 import {
@@ -58,7 +59,7 @@ import {
   isContact,
 } from '../ui/interactionKinds'
 import { appointmentIcs, isAppointmentKind, splitAppointments } from '../ui/appointments'
-import { announceFollowUpsChanged } from '../ui/followUps'
+import { FOLLOW_UPS_CHANGED, announceFollowUpsChanged } from '../ui/followUps'
 import { Button, SelectInput, TextInput } from '../ui/forms'
 import { CONTACT_KEYS, ContactFields, contactDraftOf, contactPatch } from '../ui/contactFields'
 import { PhoneList, PhoneListEditor, phonesOf, phonesPatch } from '../ui/phoneList'
@@ -237,6 +238,27 @@ export function ManagerProfile({
   // One read of the company page for the sidebar: its open jobs (ELI-33) and
   // its Impressum switchboard, shown as "Zentrale (Firma)" (ELI-46).
   const companyPage = useAsync(() => api.companyPage(manager.company_id), [manager.company_id])
+  // ELI-81: the checklist, read again whenever the history or the
+  // Wiedervorlagen change — a call logged here ticks "Anruf" by itself.
+  const [checklist, setChecklist] = useState<ChecklistStepDTO[] | null>(null)
+  const [followUpsSeen, setFollowUpsSeen] = useState(0)
+  useEffect(() => {
+    const bump = () => setFollowUpsSeen((n) => n + 1)
+    window.addEventListener(FOLLOW_UPS_CHANGED, bump)
+    return () => window.removeEventListener(FOLLOW_UPS_CHANGED, bump)
+  }, [])
+  useEffect(() => {
+    let alive = true
+    api
+      .managerChecklist(initial.id)
+      .then((r) => alive && setChecklist(r.steps))
+      .catch(() => alive && setChecklist(null))
+    return () => {
+      alive = false
+    }
+    // `history` itself, not its length: the list is capped at 200 rows, so
+    // a note added to a long history would not change the length.
+  }, [initial.id, history, followUpsSeen])
 
   useEffect(() => {
     let alive = true
@@ -486,6 +508,27 @@ export function ManagerProfile({
         />
         <Stat label={t('Notizen')} value={String(noteCount)} />
       </div>
+
+      {/* ELI-81: Kontaktanfrage · Anruf · E-Mail Vorstellung · Profile
+          gesendet · FollowUp — ticked from the notes; a click files one. */}
+      {checklist && checklist.length > 0 && (
+        <div className="border-b border-cockpit-line px-6 py-3">
+          <LeadChecklist
+            full
+            managerId={manager.id}
+            steps={checklist}
+            onChanged={(steps) => {
+              setChecklist(steps)
+              // The tick is a note: show it in the history at once.
+              api
+                .managerInteractions(manager.id)
+                .then(setHistory)
+                .catch(() => {})
+              setManager((m) => ({ ...m, note_count: (m.note_count ?? 0) + 1 }))
+            }}
+          />
+        </div>
+      )}
 
       {/* ELI-44: open Wiedervorlagen, above the conversation they came from. */}
       <PersonFollowUps subject={{ managerId: manager.id }} />

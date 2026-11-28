@@ -11,9 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth import Actor, get_current_actor, get_current_tenant
 from app.core.database import get_db
 from app.domain.common import creators
-from app.domain.managers import prefill, service
+from app.domain.managers import checklist, prefill, service
 from app.domain.managers.models import Manager
 from app.domain.managers.schemas import (
+    ManagerChecklist,
     LeadCreate,
     LeadPrefill,
     LeadPrefillRequest,
@@ -272,6 +273,41 @@ async def list_interactions(
         db, tenant_id=tenant_id, manager_id=manager_id, limit=limit
     )
     return [ManagerInteractionRead.model_validate(r) for r in rows]
+
+
+@router.get("/{manager_id}/checklist", response_model=ManagerChecklist)
+async def get_checklist(
+    manager_id: uuid.UUID,
+    tenant_id: uuid.UUID = Depends(get_current_tenant),
+    db: AsyncSession = Depends(get_db),
+) -> ManagerChecklist:
+    """ELI-81: the lead's five boxes, each derived from its notes."""
+    boxes = (await checklist.for_managers(db, tenant_id=tenant_id, manager_ids=[manager_id])).get(manager_id)
+    if boxes is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "manager not found")
+    return ManagerChecklist(manager_id=manager_id, steps=boxes)
+
+
+@router.post("/{manager_id}/checklist/{step}", response_model=ManagerChecklist, status_code=status.HTTP_201_CREATED)
+async def tick_checklist(
+    manager_id: uuid.UUID,
+    step: checklist.StepKey,
+    response: Response,
+    actor: Actor = Depends(get_current_actor),
+    db: AsyncSession = Depends(get_db),
+) -> ManagerChecklist:
+    """ELI-81: tick a box by hand — files ONE ordinary note of that kind
+    (201). Already ticked: nothing is written (200). No untick."""
+    result = await checklist.tick(
+        db, tenant_id=actor.tenant_id, manager_id=manager_id, step=step,
+        actor_user_id=actor.user_id, actor_name=actor.name,
+    )
+    if result is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "manager not found")
+    boxes, written = result
+    if not written:
+        response.status_code = status.HTTP_200_OK
+    return ManagerChecklist(manager_id=manager_id, steps=boxes)
 
 
 @router.get("/{manager_id}/appointments", response_model=list[ManagerInteractionRead])

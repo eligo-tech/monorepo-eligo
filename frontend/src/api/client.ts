@@ -40,6 +40,7 @@ import type {
   LeadCreateBody,
   LeadPrefillDTO,
   ManagerPhoneDTO,
+  ManagerChecklistDTO,
   ManagerInteractionDTO,
   HubSearchPageDTO,
   HubFacetsDTO,
@@ -509,6 +510,13 @@ export const api = {
 
   managerInteractions: (id: string) =>
     request<ManagerInteractionDTO[]>(`/managers/${id}/interactions`),
+
+  /** ELI-81: the lead checklist, derived from the notes. */
+  managerChecklist: (id: string) => request<ManagerChecklistDTO>(`/managers/${id}/checklist`),
+
+  /** ELI-81: tick one box by hand — files one note of that kind. */
+  tickManagerChecklist: (id: string, step: string) =>
+    request<ManagerChecklistDTO>(`/managers/${id}/checklist/${encodeURIComponent(step)}`, { method: 'POST' }),
 
   /** ELI-40: the Termine tab — this manager's meetings, booked or held. */
   managerAppointments: (id: string) =>

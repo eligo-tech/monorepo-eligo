@@ -21,7 +21,7 @@ from app.domain.common import creators
 from app.domain.common.enums import CallOutcome
 from app.domain.hub import call_list
 from app.domain.hub.schemas import Switchboard
-from app.domain.managers.schemas import ManagerPhoneRead
+from app.domain.managers.schemas import ChecklistStep, ManagerPhoneRead
 
 router = APIRouter(prefix="/hub/call-list", tags=["hub"])
 
@@ -121,6 +121,8 @@ class ContactRow(BaseModel):
     #: Set by the system at creation, never edited; NULL = not known.
     created_by_user_id: str | None = None
     created_by_name: str | None = None
+    #: ELI-81: the five checklist boxes, derived from the notes.
+    checklist: list[ChecklistStep] = Field(default_factory=list)
 
 
 class CompanyFacet(BaseModel):

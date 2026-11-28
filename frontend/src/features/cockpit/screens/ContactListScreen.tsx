@@ -34,6 +34,7 @@ import { DoNotContactChip } from '../erasure/DoNotContact'
 import { NoInterestChip, RemoveLeadButton, ReviveLeadButton } from '../leads/NoInterest'
 import { ManualLeadChip, NewLead } from '../leads/NewLead'
 import { AddPhoneButton, AddPhoneForm } from '../leads/AddLeadPhone'
+import { LeadChecklist } from '../leads/LeadChecklist'
 import { phoneKindLabel } from '../ui/phoneList'
 import { FollowUpForm } from '../ui/FollowUpForm'
 import { CreatedByChip, CreatedByFilter, sortByCreator } from '../ui/createdBy'
@@ -198,6 +199,10 @@ export function ContactRow({
   const today = localIsoDate()
   const [moving, setMoving] = useState(false)
   const [moveFailed, setMoveFailed] = useState(false)
+  // ELI-81: the server's answer to a tick shows at once; a re-read of the
+  // list (a call logged, a number added) replaces it.
+  const [checklist, setChecklist] = useState(row.checklist)
+  useEffect(() => setChecklist(row.checklist), [row.checklist])
   // GDPR Art. 14 (ELI-49): the notice is still owed from adoption, but it is
   // shown and recorded on the Manager page, not on this calling list.
   const links = networkLinks(row)
@@ -342,6 +347,12 @@ export function ContactRow({
           </span>
         )}
       </div>
+      {/* ELI-81: the five steps, ticked from the notes; a click files one. */}
+      {checklist && checklist.length > 0 && (
+        <div className="mt-1.5">
+          <LeadChecklist managerId={row.manager_id} steps={checklist} onChanged={setChecklist} />
+        </div>
+      )}
       {row.jobs && row.jobs.length > 0 && (
         // ELI-37: which job the lead is about — the ads naming them, and the
         // workspace's own job taken from one or owned by them.

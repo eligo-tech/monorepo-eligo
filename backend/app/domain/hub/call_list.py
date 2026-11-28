@@ -448,6 +448,10 @@ async def contacts(
         return value.replace(tzinfo=dt.UTC) if value is not None and value.tzinfo is None else value
 
     jobs = await lead_jobs(session, tenant_id, [row[0] for row in found])
+    # ELI-81: each row's checklist, for the whole page at once.
+    from app.domain.managers import checklist
+
+    boxes = await checklist.for_managers(session, tenant_id=tenant_id, manager_ids=[row[0].id for row in found])
     rows = []
     for manager, company, call, open_next_at, note_n, last_note_at, row_has_notes in found:
         nxt = aware(open_next_at)
@@ -484,6 +488,7 @@ async def contacts(
             "has_notes": bool(row_has_notes),
             "created_by_user_id": manager.created_by_user_id,
             "created_by_name": manager.created_by_name,
+            "checklist": boxes.get(manager.id, []),
         })
 
     facet = (

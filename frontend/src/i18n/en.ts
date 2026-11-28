@@ -147,6 +147,12 @@ export const EN: Record<string, string> = {
   'Nicht erreicht': 'Not reached',
   // ELI-80: the Wiedervorlage after a not-reached note.
   'Erneut anrufen': 'Call again',
+  // ELI-81: the lead checklist.
+  'Checkliste': 'Checklist',
+  'E-Mail Vorstellung': 'Intro e-mail',
+  'Profile gesendet': 'Profiles sent',
+  'FollowUp': 'Follow-up',
+  'Abhaken: wird als Notiz mit Ihrem Namen gespeichert': 'Tick: saved as a note under your name',
   'Noch kein laufender Prozess — ordnen Sie einem Mandat einen Kandidaten zu, dann erscheint er hier mit allen Schritten zum Bearbeiten.': 'No running process yet — assign a candidate to a mandate and it appears here with every step ready to edit.',
   'Noch kein laufendes Mandat zum Bewerten.': 'No running mandate to score yet.',
   'Noch kein Prozess nach dem Finaltermin.': 'No process past its final interview yet.',

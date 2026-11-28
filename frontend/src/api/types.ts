@@ -1297,6 +1297,22 @@ export interface ContactRowDTO {
   last_note_at?: string | null
   /** A history row or a free-text note — "Mit Notizen". */
   has_notes?: boolean
+  /** ELI-81: the five checklist boxes, derived from the notes. */
+  checklist?: ChecklistStepDTO[]
+}
+
+/** ELI-81: one box of the lead checklist — `at`/`by` name the earliest
+ *  note or Wiedervorlage behind it. */
+export interface ChecklistStepDTO {
+  key: string
+  done: boolean
+  at: string | null
+  by: string | null
+}
+
+export interface ManagerChecklistDTO {
+  manager_id: string
+  steps: ChecklistStepDTO[]
 }
 
 /** ELI-65: "+ Lead" — a lead entered by hand. The company is named; an

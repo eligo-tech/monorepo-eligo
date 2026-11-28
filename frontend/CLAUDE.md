@@ -130,6 +130,11 @@ Markt – Text der Anzeige hier einfügen" and a textarea ("Text auslesen").
 `leads/adPrefill.applyPrefill` fills only EMPTY fields; several people named →
 the recruiter picks one; an agency's ad is marked. Nothing is saved before
 "Lead anlegen"; pasted text sends `from_pasted_text`.
+ELI-81: `leads/LeadChecklist.tsx` — five boxes (Kontaktanfrage · Anruf ·
+E-Mail Vorstellung · Profile gesendet · FollowUp) on the Leads row and, with
+who/when written out, on the manager page; derived by the backend from the
+notes. An open box is a button that files one note; a ticked box only shows
+who/when on hover — nothing is unticked.
 An unlinked company with same-name Markt sites elsewhere shows them for a
 person: "Das ist unser Unternehmen" (the other sites shown are ruled out),
 "Alle davon" (a chain), "Keiner davon"; a link can be undone. Filter "Zu prüfen". Company names on the manager page

@@ -136,6 +136,14 @@ class InteractionType(str, enum.Enum):
     CANDIDATE_CALL = "candidate_call"
     #: Either — a LinkedIn or email message, in or out.
     MESSAGE = "message"
+    #: Lead — a contact request was sent (LinkedIn/XING), ELI-81's
+    #: „Kontaktanfrage“. Outbound contact, like a message: a Kontaktpunkt.
+    CONTACT_REQUEST = "contact_request"
+    #: Lead — the introduction e-mail went out (ELI-81 „E-Mail Vorstellung“).
+    #: Its own kind, not `MESSAGE`: a LinkedIn message is no introduction.
+    INTRO_EMAIL = "intro_email"
+    #: Lead — followed up (ELI-81 „FollowUp“). Outbound contact.
+    FOLLOW_UP = "follow_up"
     #: Either — the person was NOT reached by phone. 170 of the 366 imported
     #: notes are these, and they must never count as contact: a profile that
     #: looks freshly touched because somebody tried and failed to call is the
@@ -235,6 +243,10 @@ _LEGACY_INTERACTION_TYPES: dict[str, InteractionType] = {
     # ELI-61: the German labels, should an import write them.
     "gesprächsnotiz": InteractionType.CONVERSATION,
     "anonyme profile gesendet": InteractionType.PROFILES_SENT,
+    # ELI-81: the checklist's German labels, should an import write them.
+    "kontaktanfrage": InteractionType.CONTACT_REQUEST,
+    "e-mail vorstellung": InteractionType.INTRO_EMAIL,
+    "followup": InteractionType.FOLLOW_UP,
 }
 
 
@@ -275,6 +287,11 @@ CONTACT_INTERACTION_KINDS = frozenset(
         InteractionType.CANDIDATE_QUALIFICATION.value,
         InteractionType.CANDIDATE_CALL.value,
         InteractionType.MESSAGE.value,
+        # ELI-81: the lead checklist's outbound steps — contact made, like a
+        # message (and so Kontaktpunkte in Tracking).
+        InteractionType.CONTACT_REQUEST.value,
+        InteractionType.INTRO_EMAIL.value,
+        InteractionType.FOLLOW_UP.value,
         InteractionType.BRIEFING.value,
         # Retired spellings still arriving from older rows and re-imports.
         InteractionType.CALL.value,
