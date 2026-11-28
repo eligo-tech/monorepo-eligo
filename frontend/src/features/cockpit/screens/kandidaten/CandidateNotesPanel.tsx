@@ -24,6 +24,8 @@ import { InteractionComposer } from '../../ui/InteractionComposer'
 import { Chip } from '../../ui/primitives'
 import { PersonFollowUps } from '../../followups/PersonFollowUps'
 import { NoteFollowUpOffer, type SavedNote } from '../../followups/NoteFollowUpOffer'
+import { noteDisplayText } from '../../ui/notReached'
+import { cn } from '@/lib/cn'
 import {
   CANDIDATE_INTERACTION_KINDS,
   interactionLabel,
@@ -125,7 +127,9 @@ export function CandidateNotesPanel({
       )}
 
       <ul className="space-y-3">
-        {(rows ?? []).map((row) => (
+        {(rows ?? []).map((row) => {
+          const shown = noteDisplayText(row)
+          return (
           <li key={row.id} className="flex gap-3">
             <div className="w-20 shrink-0 pt-0.5">
               <p className="font-mono text-[11px] text-cockpit-faint">
@@ -134,14 +138,20 @@ export function CandidateNotesPanel({
             </div>
             <div className="min-w-0 flex-1">
               <Chip>{interactionLabel(row.interaction_type)}</Chip>
-              {row.summary && (
-                <p className="mt-1.5 whitespace-pre-wrap text-[13.5px] leading-relaxed text-cockpit-dim">
-                  {row.summary}
+              {shown.text && (
+                <p
+                  className={cn(
+                    'mt-1.5 whitespace-pre-wrap text-[13.5px] leading-relaxed text-cockpit-dim',
+                    shown.fallback && 'font-mono text-[12px] text-cockpit-faint',
+                  )}
+                >
+                  {shown.text}
                 </p>
               )}
             </div>
           </li>
-        ))}
+          )
+        })}
       </ul>
 
       {rows !== null && rows.length > 0 && (

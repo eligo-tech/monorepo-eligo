@@ -13,13 +13,18 @@ import { api } from '@/api/client'
 import type { FollowUpSubject, FollowUpSuggestionDTO } from '@/api/types'
 import { FollowUpOffer } from '../ui/FollowUpOffer'
 import type { FollowUpFields } from '../ui/FollowUpForm'
-import { announceFollowUpsChanged, defaultFollowUpDate, localIsoDate, textFromNote } from '../ui/followUps'
+import { announceFollowUpsChanged, defaultFollowUpDate, localIsoDate } from '../ui/followUps'
+import { followUpTextFor } from '../ui/notReached'
 
-/** The note just saved: its row id, text and when it happened. */
+/** The note just saved: its row id, text and when it happened — and its
+ *  kind and call outcome, so a not-reached note offers "Erneut anrufen"
+ *  (ELI-80). */
 export interface SavedNote {
   id: string
   summary: string | null
   occurred_at: string
+  interaction_type?: string
+  outcome?: string | null
 }
 
 export function NoteFollowUpOffer({
@@ -36,6 +41,8 @@ export function NoteFollowUpOffer({
   const [suggestions, setSuggestions] = useState<FollowUpSuggestionDTO[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const todo = followUpTextFor({ interaction_type: note.interaction_type ?? '', outcome: note.outcome, summary: note.summary })
 
   useEffect(() => {
     let live = true
@@ -69,7 +76,7 @@ export function NoteFollowUpOffer({
     setBusy(true)
     setError(null)
     try {
-      await create({ due_date: s.due_date, due_time: null, text: textFromNote(note.summary ?? '') || s.phrase })
+      await create({ due_date: s.due_date, due_time: null, text: todo || s.phrase })
       announceFollowUpsChanged()
       onClose()
     } catch {
@@ -91,7 +98,7 @@ export function NoteFollowUpOffer({
     <FollowUpOffer
       suggestions={suggestions}
       fallbackDate={defaultFollowUpDate()}
-      noteText={textFromNote(note.summary ?? '')}
+      noteText={todo}
       onConfirm={(s) => void confirm(s)}
       onSave={save}
       onDismiss={onClose}

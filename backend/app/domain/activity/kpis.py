@@ -12,6 +12,8 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass
 
+from app.domain.common.enums import CallOutcome
+
 #: What each measurable KPI counts. These are not event types in a table of
 #: their own — they name a query over the row that already records the fact.
 MANAGER_CALL = "manager_call"
@@ -47,6 +49,12 @@ _MANAGER_CALL_CANONICAL = ("business_call", "client_call", "conversation")
 #: ELI-64: "Business Call oder Meeting" — the calls plus a video or onsite
 #: meeting, which is the same BD conversation held in a room.
 _CALL_OR_MEETING_CANONICAL = (*_MANAGER_CALL_CANONICAL, "meeting")
+
+
+#: ELI-80: call outcomes that mean the person was NOT reached — a call with
+#: one of these is no Kontaktpunkt and no Business Call, like the kind `na`.
+#: `CallOutcome.NOT_REACHED` and the retired `VOICEMAIL` (ELI-35).
+NOT_REACHED_OUTCOMES = (CallOutcome.NOT_REACHED.value, CallOutcome.VOICEMAIL.value)
 
 
 def spellings_for(canonical: tuple[str, ...] | frozenset[str]) -> tuple[str, ...]:

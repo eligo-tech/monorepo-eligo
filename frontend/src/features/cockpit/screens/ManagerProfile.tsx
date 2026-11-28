@@ -51,6 +51,7 @@ import { CareersLink, OpenJobs } from '../ui/OpenJobsList'
 import { InteractionComposer } from '../ui/InteractionComposer'
 import { PersonFollowUps } from '../followups/PersonFollowUps'
 import { NoteFollowUpOffer, type SavedNote } from '../followups/NoteFollowUpOffer'
+import { noteDisplayText } from '../ui/notReached'
 import {
   MANAGER_INTERACTION_KINDS,
   interactionLabel,
@@ -155,7 +156,8 @@ function RailSection({ title, children }: { title: string; children: React.React
  *  buries every call around it. */
 function Note({ entry }: { entry: ManagerInteractionDTO }) {
   const [open, setOpen] = useState(false)
-  const text = entry.summary ?? ''
+  // ELI-80: a note saved without words shows its outcome, never a blank line.
+  const { text, fallback } = noteDisplayText(entry)
   const long = text.length > LONG_NOTE
 
   return (
@@ -177,6 +179,7 @@ function Note({ entry }: { entry: ManagerInteractionDTO }) {
         <p
           className={cn(
             'mt-2 whitespace-pre-wrap text-[14px] leading-relaxed text-cockpit-dim',
+            fallback && 'font-mono text-[12px] text-cockpit-faint',
             long && !open && 'line-clamp-4',
           )}
         >

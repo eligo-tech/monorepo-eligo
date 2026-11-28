@@ -92,6 +92,9 @@ export function composeEntry(
   return entry
 }
 
+/** ELI-80: the not-reached kind — saved without words. */
+export const NOT_REACHED = 'na'
+
 /** ELI-61: the kind that files a Wiedervorlage for the client's feedback. */
 export const PROFILES_SENT = 'profiles_sent'
 
@@ -106,7 +109,8 @@ export function profilesFollowUp(now: Date = new Date()): NoteFollowUp {
   return { due_date: addWorkingDays(berlinIsoDate(now), 3), text: t('Feedback zu anonymen Profilen') }
 }
 
-/** An ordinary note needs words; the two privacy outcomes do not, and
+/** An ordinary note needs words; the two privacy outcomes do not, nor does
+ *  "NA (nicht erreicht)" — the kind says it all (ELI-80) — and
  *  neither does "Anonyme Profile gesendet" — but its Wiedervorlage needs a
  *  day and a to-do. Anything that saves a note needs a complete date
  *  (ELI-56) — erasure saves none. */
@@ -120,6 +124,7 @@ export function canSaveNote(
   if (privacy === 'erase') return true
   if (date !== undefined && !isCompleteDay(date)) return false
   if (privacy !== '') return true
+  if (kind === NOT_REACHED) return true
   if (kind === PROFILES_SENT) return Boolean(followUp && isCompleteDay(followUp.due_date) && followUp.text.trim())
   return text.trim() !== ''
 }
@@ -186,7 +191,7 @@ export function InteractionComposer({
         onChange={(e) => setText(e.target.value)}
         rows={3}
         autoFocus
-        placeholder={t('Was besprochen wurde …')}
+        placeholder={kind === NOT_REACHED ? t('Notiz (optional)') : t('Was besprochen wurde …')}
         className="w-full rounded-lg border border-cockpit-line bg-cockpit-surface px-3 py-2 text-[13.5px] leading-relaxed text-cockpit-text placeholder:text-cockpit-faint focus:border-cockpit-edge focus:outline-none"
       />
       <div className="flex flex-wrap items-center gap-3">
