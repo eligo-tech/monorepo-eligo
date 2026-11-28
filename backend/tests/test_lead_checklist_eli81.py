@@ -100,6 +100,14 @@ async def test_existing_notes_tick_the_right_boxes() -> None:
     assert call["at"].date() == NOV.date()
 
 
+async def test_the_wrong_person_on_the_phone_is_no_anruf() -> None:
+    """„Falsche Person / nicht mehr da“: the lead was not spoken to."""
+    await create_all()
+    lead = await _lead()
+    await _note(lead, "business_call", outcome="wrong_person")
+    assert _done(await _steps(lead))["call"] is False
+
+
 async def test_a_reached_outcome_ticks_the_call() -> None:
     await create_all()
     lead = await _lead()

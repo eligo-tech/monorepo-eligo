@@ -106,7 +106,7 @@ class ChecklistStep(BaseModel):
     """One box of the lead checklist (ELI-81), derived from the record:
     `at`/`by` name the earliest note or Wiedervorlage behind it."""
 
-    key: str
+    key: Literal["contact_request", "call", "intro_email", "profiles_sent", "follow_up"]
     done: bool
     at: dt.datetime | None = None
     by: str | None = None

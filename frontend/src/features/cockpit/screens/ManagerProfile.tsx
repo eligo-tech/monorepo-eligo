@@ -256,7 +256,9 @@ export function ManagerProfile({
     return () => {
       alive = false
     }
-  }, [initial.id, history?.length, followUpsSeen])
+    // `history` itself, not its length: the list is capped at 200 rows, so
+    // a note added to a long history would not change the length.
+  }, [initial.id, history, followUpsSeen])
 
   useEffect(() => {
     let alive = true

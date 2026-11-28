@@ -7,8 +7,8 @@ holds, so it cannot disagree with the history:
 - ``contact_request`` — a note of kind `contact_request` (new in ELI-81).
 - ``call`` — a call that REACHED the person: `business_call`, `client_call`
   or `conversation` (any stored spelling, e.g. "BD Call") whose outcome is
-  empty or anything but `not_reached`/`voicemail`. An unanswered call is no
-  Anruf, the same rule as Tracking's Kontaktpunkte (ELI-80).
+  empty or anything but `not_reached`/`voicemail`/`wrong_person`. An
+  unanswered call is no Anruf (ELI-80), nor is one that reached somebody else.
 - ``intro_email`` — a note of kind `intro_email` (new). Not `message`: a
   LinkedIn message is no introduction mail.
 - ``profiles_sent`` — „Anonyme Profile gesendet“ (`profiles_sent`, ELI-61).
@@ -31,11 +31,11 @@ import datetime as dt
 import uuid
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.activity.kpis import NOT_REACHED_OUTCOMES
-from app.domain.common.enums import InteractionType, normalise_interaction_type
+from app.domain.activity.kpis import NOT_REACHED_OUTCOMES, spellings_for
+from app.domain.common.enums import CallOutcome, InteractionType, normalise_interaction_type
 
 STEPS: tuple[str, ...] = ("contact_request", "call", "intro_email", "profiles_sent", "follow_up")
 StepKey = Literal["contact_request", "call", "intro_email", "profiles_sent", "follow_up"]
@@ -49,6 +49,8 @@ _CALL_KINDS = frozenset(
         InteractionType.CALL.value,
     }
 )
+#: Outcomes after which the lead was NOT spoken to — no Anruf.
+_NO_CALL_OUTCOMES = frozenset({*NOT_REACHED_OUTCOMES, CallOutcome.WRONG_PERSON.value})
 _KIND_STEP = {
     InteractionType.CONTACT_REQUEST.value: "contact_request",
     InteractionType.INTRO_EMAIL.value: "intro_email",
@@ -71,8 +73,13 @@ def step_of(kind: str | None, outcome: str | None) -> str | None:
     """Which box one note ticks, if any."""
     canonical = normalise_interaction_type(kind)
     if canonical in _CALL_KINDS:
-        return None if outcome in NOT_REACHED_OUTCOMES else "call"
+        return None if outcome in _NO_CALL_OUTCOMES else "call"
     return _KIND_STEP.get(canonical)
+
+
+#: Every stored spelling of a kind that can tick a box — so the page query
+#: reads only those rows, not a lead's whole history.
+_SPELLINGS = tuple(s.lower() for s in spellings_for(frozenset({*_CALL_KINDS, *_KIND_STEP})))
 
 
 def _aware(value: dt.datetime | None) -> dt.datetime | None:
@@ -118,7 +125,11 @@ async def for_managers(
             ManagerInteraction.outcome,
             ManagerInteraction.occurred_at,
             ManagerInteraction.actor_name,
-        ).where(ManagerInteraction.tenant_id == tenant_id, ManagerInteraction.manager_id.in_(held))
+        ).where(
+            ManagerInteraction.tenant_id == tenant_id,
+            ManagerInteraction.manager_id.in_(held),
+            func.lower(ManagerInteraction.interaction_type).in_(_SPELLINGS),
+        )
     )
     for manager_id, kind, outcome, occurred_at, actor in notes:
         step = step_of(kind, outcome)
@@ -160,8 +171,17 @@ async def tick(
     """Tick one box by hand. Returns (the boxes, whether a note was written),
     or None when the manager is not in this workspace."""
     from app.domain.managers import service
+    from app.domain.managers.models import Manager
     from app.domain.managers.schemas import ManagerInteractionCreate
 
+    # Two tabs ticking the same box: the second waits for the first to
+    # commit and then finds the box done (row lock on Postgres; SQLite
+    # serialises writers anyway).
+    locked = await session.scalar(
+        select(Manager.id).where(Manager.id == manager_id, Manager.tenant_id == tenant_id).with_for_update()
+    )
+    if locked is None:
+        return None
     boxes = (await for_managers(session, tenant_id=tenant_id, manager_ids=[manager_id])).get(manager_id)
     if boxes is None:
         return None
