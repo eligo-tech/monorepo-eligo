@@ -77,7 +77,19 @@ export function FollowUpRows({
                   )}
                   {/* A floor, so on a phone the to-do takes its own line
                       rather than a one-word column beside the name. */}
-                  <span className="min-w-[12rem] flex-1 text-[13.5px] text-cockpit-dim">{row.text}</span>
+                  <span className="min-w-[12rem] flex-1 text-[13.5px] text-cockpit-dim">
+                    {row.text}
+                    {/* ELI-82: nobody typed this one — the process made it
+                        when the candidate was presented. */}
+                    {row.origin === 'process' && (
+                      <span
+                        title={t('Automatisch angelegt, als der Kandidat vorgestellt wurde')}
+                        className="ml-2 font-mono text-[11px] text-cockpit-faint"
+                      >
+                        {t('aus Prozess')}
+                      </span>
+                    )}
+                  </span>
                   <span className="ml-auto flex shrink-0 items-center gap-3 font-mono text-[12px]">
                     <button
                       type="button"

@@ -64,7 +64,10 @@ class FollowUpRead(BaseModel):
     due_time: dt.time | None
     text: str
     status: str
+    #: "manual" · "note" · "process" (ELI-82: made when a candidate was presented)
     origin: str
+    #: The process it belongs to, for origin "process".
+    application_id: uuid.UUID | None = None
     created_at: dt.datetime
     created_by_name: str | None
     done_at: dt.datetime | None

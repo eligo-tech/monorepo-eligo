@@ -35,9 +35,13 @@ OPEN = "open"
 DONE = "done"
 STATUSES = (OPEN, DONE)
 
-#: How the date was chosen: typed by hand, or offered from a note's text
-#: (`dates.suggest_dates`) and confirmed by a person.
-ORIGINS = ("manual", "note")
+#: How it came about: typed by hand, offered from a note's text
+#: (`dates.suggest_dates`) and confirmed by a person, or (ELI-82) made by the
+#: process when a candidate was presented — the client's feedback, due two
+#: working days later (`service.sync_presentation`). Only the API's
+#: `FollowUpCreate` limits a person to the first two.
+PROCESS = "process"
+ORIGINS = ("manual", "note", PROCESS)
 
 TEXT_MAX = 500
 
@@ -63,6 +67,14 @@ class FollowUp(Base, IDMixin, TenantMixin, TimestampMixin):
     #: the open to-do with it.
     source_interaction_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("manager_interactions.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    #: ELI-82: the process whose presentation made it (origin "process").
+    #: One per process — re-ticking or re-dating `vorgestellt` moves it
+    #: instead of adding another. CASCADE: its text names the candidate,
+    #: so it goes with the process (an erasure deletes the candidate's
+    #: processes, and lists this row itself — nothing rests on the cascade).
+    application_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("applications.id", ondelete="CASCADE"), nullable=True, index=True
     )
 
     due_date: Mapped[dt.date] = mapped_column(Date, nullable=False)

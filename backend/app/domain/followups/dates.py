@@ -83,6 +83,17 @@ def _roll(d: dt.date) -> dt.date:
     return d
 
 
+def add_working_days(d: dt.date, days: int) -> dt.date:
+    """`days` working days after `d` (ELI-82: a presentation's feedback is
+    due two working days later). Weekends and the shared DACH holidays do
+    not count; `d` itself never does, whatever day it is."""
+    while days > 0:
+        d += dt.timedelta(days=1)
+        if _working(d):
+            days -= 1
+    return d
+
+
 def _first_working(year: int, month: int) -> dt.date:
     return _roll(dt.date(year, month, 1))
 

@@ -13,10 +13,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.candidates.models import Candidate
 from app.domain.companies.models import Company
-from app.domain.followups.dates import DateSuggestion, suggest_dates
-from app.domain.followups.models import DONE, OPEN, FollowUp
+from app.domain.followups.dates import DateSuggestion, add_working_days, suggest_dates
+from app.domain.followups.models import DONE, OPEN, PROCESS, TEXT_MAX, FollowUp
 from app.domain.followups.schemas import FollowUpCreate, FollowUpUpdate
+from app.domain.jobs.models import Job
 from app.domain.managers.models import Manager, ManagerInteraction
+from app.domain.pipeline.models import Application
 
 #: Rows read at most per list — the to-do list of one workspace.
 LIST_LIMIT = 500
@@ -64,6 +66,7 @@ def _read(row) -> dict:  # noqa: ANN001 — a result row of `_query`
         "text": follow_up.text,
         "status": follow_up.status,
         "origin": follow_up.origin,
+        "application_id": follow_up.application_id,
         "created_at": created_at,
         "created_by_name": follow_up.created_by_name,
         "done_at": done_at,
@@ -212,3 +215,101 @@ async def delete(
         raise NotFound("follow-up")
     await session.delete(row)
     await session.commit()
+
+
+# --- ELI-82: the client's feedback after a presentation ----------------------
+
+#: Working days between presenting a candidate and asking the client.
+FEEDBACK_AFTER_WORKING_DAYS = 2
+
+#: The recruiters' calendar. Falls back to UTC only where the image has no
+#: tz database (the production image, python:3.12-slim, ships one).
+try:
+    from zoneinfo import ZoneInfo
+
+    _LOCAL: dt.tzinfo = ZoneInfo("Europe/Berlin")
+except Exception:  # noqa: BLE001 — ZoneInfoNotFoundError, or no tzdata at all
+    _LOCAL = dt.UTC
+
+
+def _local_day(at: dt.datetime) -> dt.date:
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=dt.UTC)  # SQLite hands back naive UTC
+    return at.astimezone(_LOCAL).date()
+
+
+async def sync_presentation(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    application_id: uuid.UUID,
+    presented_at: dt.datetime | None,
+    actor_user_id: str | None,
+    actor_name: str | None,
+) -> None:
+    """Keep the process's "Feedback Kunde" Wiedervorlage in step with its
+    `vorgestellt` date. Flushes, never commits: it rides the step's
+    transaction, so the step and its follow-up land or fail together.
+
+    * presented, none yet → one open follow-up on the mandate's client
+      contact (else the candidate), due `FEEDBACK_AFTER_WORKING_DAYS`
+      working days after the presentation's day in Berlin;
+    * presented, an open one → its due date follows the presentation date;
+    * not presented (the date was cleared) → an open one is removed;
+    * a DONE one is history: never moved, never removed, never replaced.
+
+    Only the process's own row (`application_id`, origin "process") is
+    touched — a follow-up a person typed for the same feedback stays theirs.
+    """
+    existing = await session.scalar(
+        select(FollowUp).where(
+            FollowUp.tenant_id == tenant_id,
+            FollowUp.application_id == application_id,
+            FollowUp.origin == PROCESS,
+        )
+    )
+    if presented_at is None:
+        if existing is not None and existing.status == OPEN:
+            await session.delete(existing)
+            await session.flush()
+        return
+    due = add_working_days(_local_day(presented_at), FEEDBACK_AFTER_WORKING_DAYS)
+    if existing is not None:
+        if existing.status == OPEN and existing.due_date != due:
+            existing.due_date = due
+            await session.flush()
+        return
+
+    row = (
+        await session.execute(
+            select(Application.candidate_id, Candidate.full_name, Job.title, Job.manager_id)
+            .join(Candidate, (Candidate.id == Application.candidate_id) & (Candidate.tenant_id == tenant_id))
+            .join(Job, (Job.id == Application.job_id) & (Job.tenant_id == tenant_id))
+            .where(Application.tenant_id == tenant_id, Application.id == application_id)
+        )
+    ).first()
+    if row is None:
+        return
+    candidate_id, candidate_name, job_title, manager_id = row
+    if manager_id is not None:
+        # The mandate's contact must be this workspace's own (it always is
+        # through the API; the check keeps a stray id from crossing over).
+        manager_id = await session.scalar(
+            select(Manager.id).where(Manager.tenant_id == tenant_id, Manager.id == manager_id)
+        )
+    text = f"Feedback Kunde zu {candidate_name} einholen ({job_title})"
+    session.add(
+        FollowUp(
+            tenant_id=tenant_id,
+            manager_id=manager_id,
+            candidate_id=None if manager_id is not None else candidate_id,
+            application_id=application_id,
+            due_date=due,
+            text=text[:TEXT_MAX],
+            status=OPEN,
+            origin=PROCESS,
+            created_by_user_id=actor_user_id,
+            created_by_name=actor_name,
+        )
+    )
+    await session.flush()
