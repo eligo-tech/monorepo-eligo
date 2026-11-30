@@ -18,6 +18,7 @@ import { cn } from '@/lib/cn'
 import { ReaddDeclined, withReaddConfirm } from '../erasure/readd'
 import { NoInterestChip } from '../leads/NoInterest'
 import { NewLead } from '../leads/NewLead'
+import { isAdmin, useMe } from '../useMe'
 import { toLeadRefusal } from '../leads/manualLead'
 import { Button, FIELD } from '../ui/forms'
 import { Chip, Panel, SectionHeader, SegmentedControl } from '../ui/primitives'
@@ -291,6 +292,8 @@ function CompanyPage({
   /** ELI-79: after a merge, the kept company opens. */
   onOpen: (id: string) => void
 }) {
+  // ELI-79: a merge deletes the duplicate row, so it is admin-only (ELI-27).
+  const admin = isAdmin(useMe())
   const [bump, setBump] = useState(0)
   // ELI-78: "+ Lead" for THIS company — open at once when the Markt card sent us.
   const [leadOpen, setLeadOpen] = useState(startWithLead)
@@ -360,8 +363,10 @@ function CompanyPage({
                 <SwitchboardLine board={data.switchboard} />
               </div>
             )}
-            {/* ELI-79: a company held twice becomes one. */}
-            <MergeCompany companyId={data.company.id} companyName={data.company.name} onMerged={onOpen} />
+            {/* ELI-79: a company held twice becomes one. Admins only (ELI-27). */}
+            {admin && (
+              <MergeCompany companyId={data.company.id} companyName={data.company.name} onMerged={onOpen} />
+            )}
           </header>
 
           <Panel className="p-4">

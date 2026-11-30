@@ -9,7 +9,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth import Actor, get_current_actor, get_current_tenant
+from app.core.auth import Actor, get_current_actor, get_current_tenant, require_admin_to_delete
 from app.core.database import get_db
 from app.domain.common import creators
 from app.domain.companies import service
@@ -277,13 +277,13 @@ async def merge_preview(
 async def merge_company(
     company_id: uuid.UUID,
     target_id: uuid.UUID,
-    actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(require_admin_to_delete),
     db: AsyncSession = Depends(get_db),
 ) -> CompanyPage:
     """ELI-79 "Unternehmen zusammenführen": this company (a duplicate) goes
     into `target_id` — managers, leads, mandates and Markt links move, empty
     fields are filled, the duplicate is removed; one transaction, receipts on
-    both ids. Answers with the kept company's page."""
+    both ids. Admin only (ELI-27): the duplicate row is deleted. Answers with the kept company's page."""
     try:
         await merge.merge(db, tenant_id=actor.tenant_id, source_id=company_id, target_id=target_id, actor=actor.name)
     except merge.SameCompany as exc:
