@@ -400,9 +400,10 @@ These are enforced in code. Do not route around them.
   (`ELIGO_INGEST_TOKEN` only), which erases, workspace by workspace under RLS,
   every candidate archived > 180 days ago through `erasure.erase_candidate`
   (reason `retention`, fingerprints as usual). **It needs
-  `ELIGO_SUPPRESSION_KEY`**: without it it answers 503, erases nobody, and
-  the run goes red — set the key within 180 days of the first archive or the
-  promise in the dialog is broken. The "sofort endgültig (Art. 17)" checkbox
+  `ELIGO_SUPPRESSION_KEY`**: without it it erases nobody — green with a
+  warning (`key_missing`) while nothing is due within 30 days, then 503 and a
+  red run. Set the key within 180 days of the first archive or the promise in
+  the dialog is broken. The "sofort endgültig (Art. 17)" checkbox
   in the same dialog is the existing erasure, unchanged.
 - **"Nicht mehr kontaktieren"** (ELI-32, `erasure/do_not_contact.py`):
   `do_not_contact_at` + a reason CODE on `managers`/`candidates`, set by a

@@ -53,7 +53,11 @@ jobs:
           )
           print(r.status_code, r.text)
           if r.status_code == 503:
-              print("::error::Erasure is not configured on the backend (ELIGO_SUPPRESSION_KEY). "
-                    "Nothing was erased — the 180-day promise of 'Kandidat löschen' is not being kept.")
+              print("::error::Erasure is not configured on the backend (ELIGO_SUPPRESSION_KEY) and an "
+                    "archived candidate is due within 30 days. Nothing was erased — set the key now, or the "
+                    "180-day promise of 'Kandidat löschen' is broken.")
+          elif r.is_success and r.json().get("key_missing"):
+              print("::warning::ELIGO_SUPPRESSION_KEY is not set on the backend. Nothing is due yet; "
+                    "this run turns red 30 days before the first archived candidate must be erased.")
           sys.exit(0 if r.is_success else 1)
           PY

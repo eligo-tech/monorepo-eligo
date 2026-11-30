@@ -98,17 +98,55 @@ async def test_without_the_suppression_key_the_purge_fails_and_erases_nobody(mon
     assert old in await _ids(tenant)
 
 
-async def test_the_operator_endpoint_fails_loudly_without_the_key(monkeypatch) -> None:
-    """The workflow reads the status code: a 503 turns the run red."""
-    monkeypatch.setattr(settings, "suppression_key", None)
-    tenant = settings.default_tenant_id
-    old = await _person(tenant, "Alt Archiv", 400, "alt@example.org")
+async def _workspace(tenant: uuid.UUID) -> uuid.UUID:
+    from app.domain.tenants.models import Tenant
+
+    async with SessionLocal() as s:
+        s.add(Tenant(id=tenant, clerk_org_id=f"org_{tenant.hex[:8]}", name="W"))
+        await s.commit()
+    return tenant
+
+
+async def _purge():
     from app.main import app
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
-        r = await c.post(f"{API}/candidates/maintenance/purge-archived")
+        return await c.post(f"{API}/candidates/maintenance/purge-archived")
+
+
+async def test_the_operator_endpoint_fails_loudly_without_the_key(monkeypatch) -> None:
+    """The workflow reads the status code: a 503 turns the run red."""
+    monkeypatch.setattr(settings, "suppression_key", None)
+    tenant = await _workspace(settings.default_tenant_id)
+    old = await _person(tenant, "Alt Archiv", 400, "alt@example.org")
+    r = await _purge()
     assert r.status_code == 503, r.text
     assert old in await _ids(tenant)
+
+
+async def test_without_the_key_the_run_goes_red_30_days_before_the_first_deletion(monkeypatch) -> None:
+    """Archived 160 days ago: due in 20 days. There is still time to set the
+    key, so the run goes red NOW — a month's notice, not a missed promise."""
+    monkeypatch.setattr(settings, "suppression_key", None)
+    tenant = await _workspace(uuid.uuid4())
+    soon = await _person(tenant, "Bald Faellig", 160, "bald@example.org")
+    r = await _purge()
+    assert r.status_code == 503, r.text
+    assert soon in await _ids(tenant)
+
+
+async def test_without_the_key_and_nothing_due_soon_the_run_stays_green_and_says_so(monkeypatch) -> None:
+    """Archived 10 days ago: due in 170 days. A red run every day for half a
+    year teaches everyone to ignore it before it matters. Green, nobody
+    erased, and the answer names the missing key so the workflow warns."""
+    monkeypatch.setattr(settings, "suppression_key", None)
+    tenant = await _workspace(uuid.uuid4())
+    young = await _person(tenant, "Frisch Archiv", 10, "frisch@example.org")
+    r = await _purge()
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["erased"] == 0 and body["key_missing"] == 1 and body["due_within_30_days"] == 0
+    assert young in await _ids(tenant)
 
 
 async def test_the_operator_endpoint_erases_every_workspace(key) -> None:

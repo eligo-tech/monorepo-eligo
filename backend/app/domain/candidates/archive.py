@@ -28,7 +28,7 @@ import datetime as dt
 import logging
 import uuid
 
-from sqlalchemy import ColumnElement, or_, select
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.candidates.models import Candidate
@@ -37,6 +37,10 @@ logger = logging.getLogger(__name__)
 
 #: "spätestens nach 6 Monaten endgültig gelöscht" — the dialog's promise.
 RETENTION = dt.timedelta(days=180)
+#: Without the key the daily run stays green until a deletion is this close,
+#: then goes red: a month's notice, instead of half a year of red runs nobody
+#: reads by the time one matters.
+KEY_WARNING = dt.timedelta(days=30)
 
 
 class Archived(Exception):
@@ -198,15 +202,41 @@ async def purge_all_workspaces() -> dict[str, int]:
     `candidates`: the operator request is pinned to the ingest token's
     workspace, and under RLS a list of candidates would hold that one only
     (`companies.market.link_all_workspaces`, #256). The key is checked first,
-    so a missing key fails the whole run before any workspace is touched.
+    so a missing key fails the whole run before anyone is erased — red once a
+    deletion is due within 30 days, green with `key_missing` before that.
     """
     from app.core.database import SessionLocal, current_tenant_var
     from app.domain.erasure import service as erasure
     from app.domain.tenants.models import Tenant
 
-    erasure._key()
     async with SessionLocal() as session:
         tenants = (await session.scalars(select(Tenant.id))).all()
+    try:
+        erasure._key()
+    except erasure.NotConfigured:
+        # Never erase without the fingerprint. Red only once a deletion is
+        # due within KEY_WARNING; before that, green with `key_missing` so
+        # the workflow prints a warning every day instead of an error.
+        soon = dt.datetime.now(dt.UTC) - (RETENTION - KEY_WARNING)
+        due = 0
+        for tenant_id in tenants:
+            token = current_tenant_var.set(str(tenant_id))
+            try:
+                async with SessionLocal() as session:
+                    due += await session.scalar(
+                        select(func.count(Candidate.id)).where(
+                            Candidate.tenant_id == tenant_id,
+                            Candidate.archived_at.is_not(None),
+                            Candidate.archived_at < soon,
+                        )
+                    ) or 0
+            finally:
+                current_tenant_var.reset(token)
+        if due:
+            logger.error("candidate retention: %d due within 30 days, ELIGO_SUPPRESSION_KEY not set", due)
+            raise
+        logger.warning("candidate retention: ELIGO_SUPPRESSION_KEY not set; nothing due within 30 days")
+        return {"workspaces": len(tenants), "erased": 0, "key_missing": 1, "due_within_30_days": 0}
     total = {"workspaces": 0, "erased": 0}
     for tenant_id in tenants:
         token = current_tenant_var.set(str(tenant_id))

@@ -77,8 +77,9 @@ async def purge_archived(_: uuid.UUID = Depends(get_ingest_tenant)) -> dict[str,
 
     MACHINE ONLY: run daily by `.github/workflows/candidate-retention.yml`;
     declared in `tests/test_operator_endpoints.py`, which refuses a user
-    session. Without `ELIGO_SUPPRESSION_KEY` it answers 503 (the
-    `erasure.NotConfigured` handler) and erases nobody — the run goes red.
+    session. Without `ELIGO_SUPPRESSION_KEY` it erases nobody: 503 (the
+    `erasure.NotConfigured` handler, the run goes red) once a candidate is
+    due within 30 days, else 200 with `key_missing` (the run warns).
     Declared before `/{candidate_id}` routes, like every literal path here.
     """
     return await archive.purge_all_workspaces()

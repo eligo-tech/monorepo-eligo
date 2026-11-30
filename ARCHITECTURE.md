@@ -254,8 +254,9 @@ workspace is the controller and decides; an admin carries it out.
   `.github/workflows/candidate-retention.yml` — erases every candidate
   archived more than 180 days ago in every workspace with
   `erasure.erase_candidate` (reason `retention`, fingerprints written).
-  It **requires `ELIGO_SUPPRESSION_KEY`**: unset, it answers 503, erases
-  nobody and the workflow fails. Until the key is set in production the
+  It **requires `ELIGO_SUPPRESSION_KEY`**: unset, it erases nobody; the
+  workflow warns while nothing is due within 30 days, then answers 503 and
+  fails. Until the key is set in production the
   dialog's "spätestens nach 6 Monaten" holds only if it is set within 180
   days of the first archive.
 
