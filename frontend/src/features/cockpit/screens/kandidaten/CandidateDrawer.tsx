@@ -51,7 +51,7 @@ import { AttachmentsPanel } from './AttachmentsPanel'
 import { joinLanguage, languageLevelLabel, rankLanguages } from '../../ui/languageLevels'
 import { CandidateNotesPanel } from './CandidateNotesPanel'
 import { ConsentPanel } from './ConsentPanel'
-import { EraseSection } from '../../erasure/EraseSection'
+import { DeleteCandidateSection } from '../../erasure/DeleteCandidate'
 import { DoNotContactBanner } from '../../erasure/DoNotContact'
 import { isAdmin, useMe } from '../../useMe'
 import { DossierEditor } from './DossierEditor'
@@ -89,6 +89,9 @@ export function CandidateDrawer({
   // composer opens.
   const [doNotContactAt, setDoNotContactAt] = useState<string | null>(null)
   const [eraseOpen, setEraseOpen] = useState(false)
+  // ELI-72: the composer's "Löschen (DSGVO)" opens the same dialog with the
+  // Art. 17 box ticked; the button at the bottom opens it unticked.
+  const [eraseArt17, setEraseArt17] = useState(false)
   const me = useMe()
   useEffect(() => {
     let alive = true
@@ -588,7 +591,13 @@ export function CandidateDrawer({
                   )}
                   <CandidateNotesPanel
                     candidateId={candidate.id}
-                    privacy={{ canErase: isAdmin(me), onErase: () => setEraseOpen(true) }}
+                    privacy={{
+                      canErase: isAdmin(me),
+                      onErase: () => {
+                        setEraseArt17(true)
+                        setEraseOpen(true)
+                      },
+                    }}
                     onDoNotContact={() => setDoNotContactAt((v) => v ?? new Date().toISOString())}
                   />
                 </CvSection>
@@ -604,14 +613,17 @@ export function CandidateDrawer({
                   <HistoryTrail entityType="candidate" entityId={candidate.id} />
                 </div>
 
-                <EraseSection
-                  subject="candidate"
+                <DeleteCandidateSection
                   id={candidate.id}
                   name={candidate.name}
                   email={candidate.email}
+                  art17={eraseArt17}
                   open={eraseOpen}
-                  onOpenChange={setEraseOpen}
-                  onErased={onErased ?? onClose}
+                  onOpenChange={(open) => {
+                    setEraseOpen(open)
+                    if (!open) setEraseArt17(false)
+                  }}
+                  onDeleted={onErased ?? onClose}
                 />
               </>
             )}

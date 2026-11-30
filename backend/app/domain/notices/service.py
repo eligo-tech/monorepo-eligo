@@ -87,7 +87,8 @@ async def get_candidate(
 ) -> Candidate | None:
     result = await session.execute(
         select(Candidate).where(
-            Candidate.id == candidate_id, Candidate.tenant_id == tenant_id
+            Candidate.id == candidate_id, Candidate.tenant_id == tenant_id,
+            Candidate.archived_at.is_(None),  # ELI-72: deleted is deleted
         )
     )
     return result.scalar_one_or_none()

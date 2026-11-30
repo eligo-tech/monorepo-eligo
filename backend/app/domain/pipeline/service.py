@@ -14,6 +14,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.domain.candidates.archive import archived_ids, live, not_archived
+from app.domain.candidates.models import Candidate
 from app.domain.common.enums import ApplicationStatus, PipelineStage
 from app.domain.followups import service as followups
 from app.domain.pipeline import steps as steps_mod
@@ -36,6 +38,10 @@ STAGE_LABELS: dict[PipelineStage, str] = {
 }
 
 
+class CandidateArchived(LookupError):
+    """ELI-72: the candidate was deleted — not to be put on a mandate."""
+
+
 class InvalidTransition(ValueError):
     """Raised when a status transition violates the state machine."""
 
@@ -43,9 +49,12 @@ class InvalidTransition(ValueError):
 async def list_applications(
     session: AsyncSession, *, tenant_id: uuid.UUID
 ) -> list[Application]:
+    # ELI-72: a deleted (archived) candidate's processes leave every list —
+    # the board, the cockpit's Laufende Prozesse, the MCP `pipeline.processes`.
     result = await session.execute(
         select(Application)
-        .where(Application.tenant_id == tenant_id)
+        .where(Application.tenant_id == tenant_id,
+               not_archived(Application.candidate_id, tenant_id))
         .order_by(Application.created_at)
     )
     return list(result.scalars().all())
@@ -109,6 +118,8 @@ async def create_application(
     back instead.
     """
     tenant_id = data.tenant_id or settings.default_tenant_id
+    if await session.scalar(archived_ids(tenant_id).where(Candidate.id == data.candidate_id)):
+        raise CandidateArchived(str(data.candidate_id))
     existing = await session.scalar(
         select(Application).where(
             Application.tenant_id == tenant_id,
@@ -1116,7 +1127,7 @@ async def evaluation_material(
         return None
     candidate = await session.scalar(
         select(Candidate).where(
-            Candidate.tenant_id == tenant_id, Candidate.id == app.candidate_id
+            Candidate.tenant_id == tenant_id, Candidate.id == app.candidate_id, live()
         )
     )
     job = await session.scalar(

@@ -156,7 +156,8 @@ async def _note_snapshot(session: AsyncSession, tenant_id: uuid.UUID, args: dict
 
     found = await session.scalar(
         select(Candidate.id).where(
-            Candidate.tenant_id == tenant_id, Candidate.id == uuid.UUID(args["candidate_id"])
+            Candidate.tenant_id == tenant_id, Candidate.id == uuid.UUID(args["candidate_id"]),
+            Candidate.archived_at.is_(None),  # ELI-72: never confirmed onto a deleted one
         )
     )
     return {} if found else None
@@ -367,7 +368,26 @@ async def list_proposals(
         cutoff = dt.datetime.now(dt.UTC) - LIFETIME
         query = query.where(AgentProposal.status == PENDING, AgentProposal.created_at > cutoff)
     query = query.order_by(AgentProposal.created_at.desc()).limit(limit)
-    return list((await session.execute(query)).scalars())
+    rows = list((await session.execute(query)).scalars())
+    # ELI-72: a proposal about a deleted (archived) candidate — by their id,
+    # or by one of their processes — names them in its title; leave it out.
+    from app.domain.candidates.archive import archived_ids
+    from app.domain.pipeline.models import Application
+
+    gone = {str(i) for i in (await session.scalars(archived_ids(tenant_id))).all()}
+    if not gone:
+        return rows
+    gone_apps = {
+        str(i) for i in (await session.scalars(
+            select(Application.id).where(Application.tenant_id == tenant_id,
+                                         Application.candidate_id.in_(archived_ids(tenant_id)))
+        )).all()
+    }
+    return [
+        r for r in rows
+        if str((r.args or {}).get("candidate_id")) not in gone
+        and str((r.args or {}).get("application_id")) not in gone_apps
+    ]
 
 
 async def _purge_expired(session: AsyncSession, tenant_id: uuid.UUID) -> int:

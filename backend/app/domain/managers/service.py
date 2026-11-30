@@ -10,6 +10,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.domain.candidates.archive import not_archived
 from app.domain.candidates.models import Candidate
 from app.domain.common.enums import (
     APPOINTMENT_INTERACTION_KINDS,
@@ -1035,6 +1036,8 @@ async def list_interactions(
         .where(
             ManagerInteraction.tenant_id == tenant_id,
             ManagerInteraction.manager_id == manager_id,
+            # ELI-72: a client's feedback on a deleted candidate goes too.
+            not_archived(ManagerInteraction.candidate_id, tenant_id),
         )
         .order_by(ManagerInteraction.occurred_at.desc())
         .limit(limit)
@@ -1118,7 +1121,7 @@ async def log_candidate_interaction(
     """
     candidate = await session.scalar(
         select(Candidate).where(
-            Candidate.id == candidate_id, Candidate.tenant_id == tenant_id
+            Candidate.id == candidate_id, Candidate.tenant_id == tenant_id, Candidate.archived_at.is_(None)
         )
     )
     if candidate is None:
@@ -1168,6 +1171,8 @@ async def list_for_job(
     query = select(ManagerInteraction).where(
         ManagerInteraction.tenant_id == tenant_id,
         ManagerInteraction.job_id == job_id,
+        # ELI-72: what was said about a deleted candidate is gone with them.
+        not_archived(ManagerInteraction.candidate_id, tenant_id),
     )
     if kinds is not None:
         query = query.where(

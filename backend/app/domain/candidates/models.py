@@ -163,5 +163,16 @@ class Candidate(Base, IDMixin, TenantMixin, TimestampMixin):
     do_not_contact_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     do_not_contact_reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
+    #: ELI-72: "Kandidat löschen". To the user it IS deleting: from this
+    #: moment every list, search, picker, match and process view leaves the
+    #: person out, and a read by id answers 404 (`candidates/archive.py`).
+    #: The daily retention job erases the row through `erasure.erase_candidate`
+    #: once this is older than 180 days. Archiving again keeps the first date
+    #: — the clock must not restart. Cleared only by the admin-only
+    #: `POST /candidates/{id}/restore` (API, no UI), for mistakes.
+    archived_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    archived_by_user_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    archived_by_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+
     # Optional embedding (JSON list on SQLite; pgvector column on Postgres).
     embedding: Mapped[list | None] = mapped_column(JSONList, nullable=True)

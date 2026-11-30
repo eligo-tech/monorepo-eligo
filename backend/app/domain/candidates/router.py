@@ -7,9 +7,15 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth import Actor, get_current_actor, get_current_tenant
+from app.core.auth import (
+    Actor,
+    get_current_actor,
+    get_current_tenant,
+    get_ingest_tenant,
+    require_admin_to_delete,
+)
 from app.core.database import get_db
-from app.domain.candidates import service
+from app.domain.candidates import archive, service
 from app.domain.candidates.schemas import (
     CandidateCreate,
     CandidateRead,
@@ -62,6 +68,53 @@ async def competing_employers(
         CompetingEmployerRead.model_validate(row)
         for row in await service.competing_employers(db, tenant_id=tenant_id)
     ]
+
+
+@router.post("/maintenance/purge-archived")
+async def purge_archived(_: uuid.UUID = Depends(get_ingest_tenant)) -> dict[str, int]:
+    """ELI-72: erase every candidate archived ("Kandidat löschen") more than
+    180 days ago, in every workspace, through the Art. 17 erasure.
+
+    MACHINE ONLY: run daily by `.github/workflows/candidate-retention.yml`;
+    declared in `tests/test_operator_endpoints.py`, which refuses a user
+    session. Without `ELIGO_SUPPRESSION_KEY` it answers 503 (the
+    `erasure.NotConfigured` handler) and erases nobody — the run goes red.
+    Declared before `/{candidate_id}` routes, like every literal path here.
+    """
+    return await archive.purge_all_workspaces()
+
+
+@router.post("/{candidate_id}/archive", response_model=CandidateRead)
+async def archive_candidate(
+    candidate_id: uuid.UUID,
+    actor: Actor = Depends(require_admin_to_delete),
+    db: AsyncSession = Depends(get_db),
+) -> CandidateRead:
+    """ELI-72 "Löschen": the candidate is gone from Eligo now and erased by
+    the daily job after 180 days. Admins only (ELI-27). Archiving again
+    keeps the first date. The Art. 17 "sofort endgültig" path is
+    `POST /erasure/candidates/{id}`."""
+    row = await archive.archive_candidate(
+        db, tenant_id=actor.tenant_id, candidate_id=candidate_id,
+        actor_user_id=actor.user_id, actor_name=actor.name,
+    )
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "candidate not found")
+    return CandidateRead.model_validate(row)
+
+
+@router.post("/{candidate_id}/restore", response_model=CandidateRead)
+async def restore_candidate(
+    candidate_id: uuid.UUID,
+    actor: Actor = Depends(require_admin_to_delete),
+    db: AsyncSession = Depends(get_db),
+) -> CandidateRead:
+    """ELI-72: undo a deletion made by mistake, before the 180-day erasure.
+    Admins only; API only — there is deliberately no button."""
+    row = await archive.restore_candidate(db, tenant_id=actor.tenant_id, candidate_id=candidate_id)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "candidate not found")
+    return CandidateRead.model_validate(row)
 
 
 @router.get("/{candidate_id}", response_model=CandidateRead)
@@ -130,6 +183,8 @@ async def get_candidate_cv(
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     """Stream the original uploaded CV (the evidence behind the parsed record)."""
+    if await service.get_candidate(db, tenant_id=tenant_id, candidate_id=candidate_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "candidate not found")
     doc = await documents_service.get_latest_document(
         db, tenant_id=tenant_id, candidate_id=candidate_id
     )
@@ -167,6 +222,8 @@ async def list_candidate_interactions(
     tenant_id: uuid.UUID = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ) -> list[ManagerInteractionRead]:
+    if await service.get_candidate(db, tenant_id=tenant_id, candidate_id=candidate_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "candidate not found")
     rows = await managers_service.list_candidate_interactions(
         db, tenant_id=tenant_id, candidate_id=candidate_id
     )

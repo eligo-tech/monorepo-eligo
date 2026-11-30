@@ -71,6 +71,9 @@ DECLARED_OPERATOR_ROUTES: set[tuple[str, str]] = {
     ("POST", "/tenant-sources/run-imports"),
     # Erases expired AI proposals in every workspace (GDPR Art. 5(1)(e)).
     ("POST", "/proposals/maintenance/expire"),
+    # ELI-72: erases candidates archived more than 180 days ago, in every
+    # workspace — the 6-month promise of "Kandidat löschen".
+    ("POST", "/candidates/maintenance/purge-archived"),
 }
 
 _TOKEN = "t" * 44

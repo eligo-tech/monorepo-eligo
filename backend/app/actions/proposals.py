@@ -87,6 +87,8 @@ async def propose_step(ctx: ActionContext, args: ProposeStep) -> proposals.Propo
     if app is None:
         raise ActionNotFound(f"process {args.application_id}")
     cand = await ctx.session.get(Candidate, app.candidate_id)
+    if cand is not None and cand.archived_at is not None:  # ELI-72: deleted is deleted
+        raise ActionNotFound(f"process {args.application_id}")
     job = await ctx.session.get(Job, app.job_id)
     payload = {
         "application_id": str(app.id),
@@ -116,7 +118,7 @@ async def propose_step(ctx: ActionContext, args: ProposeStep) -> proposals.Propo
 async def propose_candidate_note(ctx: ActionContext, args: ProposeCandidateNote) -> proposals.ProposalDraft:
     tenant = ctx.actor.tenant_id
     cand = await ctx.session.get(Candidate, args.candidate_id)
-    if cand is None or cand.tenant_id != tenant:
+    if cand is None or cand.tenant_id != tenant or cand.archived_at is not None:
         raise ActionNotFound(f"candidate {args.candidate_id}")
     if args.job_id is not None:
         job = await ctx.session.get(Job, args.job_id)

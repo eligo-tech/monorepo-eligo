@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/client'
 
-import { ReaddDeclined, registerReaddAsker, withReaddConfirm } from './readd'
+import { ArchivedPerson, ReaddDeclined, registerReaddAsker, withReaddConfirm } from './readd'
 
 const suppressed = new ApiError(409, JSON.stringify({ detail: { code: 'suppressed', requested_on: '2026-11-01' } }))
 
@@ -42,6 +42,20 @@ describe('withReaddConfirm', () => {
       throw suppressed
     })
     await expect(withReaddConfirm(run)).rejects.toBeInstanceOf(ReaddDeclined)
+  })
+
+  it('ELI-72: someone deleted (archived) is refused outright — no dialog, no override', async () => {
+    const ask = vi.fn(async () => true)
+    unregister = registerReaddAsker(ask)
+    const archived = new ApiError(409, JSON.stringify({ detail: { code: 'archived', archived_on: '2026-11-02' } }))
+    const run = vi.fn(async () => Promise.reject(archived))
+    const err = await withReaddConfirm(run).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ArchivedPerson)
+    // Screens show a ReaddDeclined's message as is; this one says why.
+    expect(err).toBeInstanceOf(ReaddDeclined)
+    expect((err as Error).message).not.toBe(new ReaddDeclined().message)
+    expect(ask).not.toHaveBeenCalled()
+    expect(run).toHaveBeenCalledTimes(1)
   })
 
   it('passes every other error through untouched', async () => {

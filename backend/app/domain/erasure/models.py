@@ -55,7 +55,9 @@ class ErasureRequest(Base, IDMixin, TenantMixin, TimestampMixin):
 
     #: "candidate" | "manager".
     subject_type: Mapped[str] = mapped_column(String(20), nullable=False)
-    #: "erasure" (Art. 17) | "objection" (Art. 21).
+    #: "erasure" (Art. 17) | "objection" (Art. 21) | "retention" (ELI-72: the
+    #: daily job, 180 days after "Kandidat löschen"; `requested_on` is then
+    #: the day the candidate was deleted).
     reason: Mapped[str] = mapped_column(String(20), nullable=False)
     #: The day the person asked — the clock the controller answers to.
     requested_on: Mapped[dt.date] = mapped_column(Date, nullable=False)

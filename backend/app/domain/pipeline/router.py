@@ -62,7 +62,10 @@ async def create_application(
     db: AsyncSession = Depends(get_db),
 ) -> ApplicationRead:
     payload.tenant_id = tenant_id  # force the authenticated tenant
-    row = await service.create_application(db, data=payload)
+    try:
+        row = await service.create_application(db, data=payload)
+    except service.CandidateArchived as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "candidate not found") from exc
     return ApplicationRead.model_validate(row)
 
 

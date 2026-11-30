@@ -433,7 +433,8 @@ async def compose(
 ) -> Composition:
     """Everything the PDF holds, decided here and nowhere else."""
     candidate = await session.scalar(
-        select(Candidate).where(Candidate.tenant_id == tenant_id, Candidate.id == candidate_id)
+        select(Candidate).where(Candidate.tenant_id == tenant_id, Candidate.id == candidate_id,
+                                Candidate.archived_at.is_(None))
     )
     if candidate is None:
         raise NotFound("candidate not found")

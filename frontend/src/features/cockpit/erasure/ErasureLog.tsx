@@ -49,7 +49,7 @@ export function ErasureLog({ admin }: { admin: boolean }) {
   if (rows.length === 0) {
     return (
       <Panel className="px-6 py-5 text-[13px] text-cockpit-dim">
-        {t('Noch keine Löschanträge. Gelöscht wird auf der Seite der Person: Kandidat:in oder Kontakt öffnen, ganz unten „Person löschen“.')}
+        {t('Noch keine Löschanträge. Gelöscht wird auf der Seite der Person: ganz unten „Löschen“ bei Kandidat:innen (Häkchen für DSGVO Art. 17), „Person löschen“ bei Kontakten.')}
       </Panel>
     )
   }
@@ -60,7 +60,11 @@ export function ErasureLog({ admin }: { admin: boolean }) {
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <span className="text-cockpit-text">
               {r.subject_type === 'candidate' ? t('Kandidat:in') : t('Kontakt')} ·{' '}
-              {r.reason === 'objection' ? t('Widerspruch (Art. 21)') : t('Löschung (Art. 17)')}
+              {r.reason === 'objection'
+                ? t('Widerspruch (Art. 21)')
+                : r.reason === 'retention'
+                  ? t('Automatisch: 6 Monate nach „Löschen“')
+                  : t('Löschung (Art. 17)')}
             </span>
             <span className="font-mono text-[12px] text-cockpit-faint">
               {t('verlangt {asked} · erledigt {done}', { asked: day(r.requested_on), done: dateTime(r.created_at) })}

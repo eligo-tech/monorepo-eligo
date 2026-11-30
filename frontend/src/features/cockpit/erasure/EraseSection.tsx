@@ -83,7 +83,8 @@ export function EraseSection({
   )
 }
 
-function EraseDialog({
+/** Also the Art. 17 path of a candidate's "Löschen" (ELI-72, DeleteCandidate). */
+export function EraseDialog({
   subject,
   id,
   name,

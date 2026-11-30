@@ -199,6 +199,9 @@ class CandidateRead(CandidateBase):
     #: ELI-32: marked "Nicht mehr kontaktieren", and why (a code).
     do_not_contact_at: dt.datetime | None = None
     do_not_contact_reason: str | None = None
+    #: ELI-72: deleted ("Kandidat löschen"). Only the archive/restore
+    #: responses ever carry a value — every read leaves an archived one out.
+    archived_at: dt.datetime | None = None
     created_at: dt.datetime
     updated_at: dt.datetime
 

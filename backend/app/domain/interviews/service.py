@@ -117,7 +117,8 @@ async def start(
     candidate = (
         await session.execute(
             select(Candidate.id).where(
-                Candidate.tenant_id == tenant_id, Candidate.id == candidate_id
+                Candidate.tenant_id == tenant_id, Candidate.id == candidate_id,
+                Candidate.archived_at.is_(None),  # ELI-72: deleted is deleted
             )
         )
     ).scalar_one_or_none()

@@ -15,6 +15,7 @@ from app.domain.common.enums import (
     job_status_spellings,
     normalise_job_status,
 )
+from app.domain.candidates.archive import live
 from app.domain.candidates.models import Candidate
 from app.domain.jobs import criteria
 from app.domain.jobs.models import Job
@@ -395,7 +396,7 @@ async def criteria_suggestions(
     non-negotiable, which is the same rule the agents follow.
     """
     rows = await session.execute(
-        select(Candidate.skills).where(Candidate.tenant_id == tenant_id)
+        select(Candidate.skills).where(Candidate.tenant_id == tenant_id, live())
     )
     vocabulary = criteria.normalise_vocabulary(
         [skill for (skills,) in rows for skill in (skills or [])]
