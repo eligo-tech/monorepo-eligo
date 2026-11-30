@@ -14,6 +14,16 @@
 //
 // The choice is remembered per card, because a collapse that forgets itself
 // on reload is a collapse nobody uses twice.
+//
+// ELI-84: in the overview ("Laufende Prozesse", `compact`) the card starts
+// FOLDED, and folded it is one dense row — name, mandate, where the process
+// stands ("Feedback ausstehend", "Interview am 14.12.2026"), the next date.
+// The client asked for exactly that: the list was good, it was just tall.
+// It keeps its own remembered key: `useRemembered` writes the default on
+// first render, so every card anyone had seen already held "open" under the
+// old key, and a new default under it would have changed nothing. The
+// per-mandate view keeps the open card and its old key — there the card,
+// with its assessment, IS the content.
 
 import { t } from '@/i18n'
 
@@ -22,6 +32,7 @@ import type { ReactNode } from 'react'
 import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
 
 import { useRemembered } from '@/hooks/useRemembered'
+import { nextDate, processStatus } from '../data/adapters'
 import { ProgressRing } from './Gauge'
 import { ProcessStepper } from './ProcessStepper'
 import { Chip, Money, Panel } from './primitives'
@@ -35,8 +46,11 @@ export function ProcessCardPanel({
   onMandateClick,
   summary,
   children,
+  compact = false,
 }: {
   card: ProcessCard
+  /** The overview: folded to one row unless the recruiter opened it. */
+  compact?: boolean
   onStepClick?: (step: ProcessStep) => void
   /** Only live cards can be edited: a demo card has no row to write to. */
   onAddStep?: (label: string, after: string | null) => Promise<void>
@@ -52,11 +66,80 @@ export function ProcessCardPanel({
   children?: ReactNode
 }) {
   const [collapsed, setCollapsed] = useRemembered(
-    `eligo.processCard.${card.id}.collapsed`,
-    false,
+    compact
+      ? `eligo.processRow.${card.id}.collapsed`
+      : `eligo.processCard.${card.id}.collapsed`,
+    compact,
   )
-  // What a folded card still says: where the process stands.
-  const current = card.steps.find((s) => s.state === 'current')
+  // Where the process stands — on the folded row and on the open card alike.
+  const status = processStatus(card)
+  const ended = card.steps.some((s) => s.state === 'out')
+  const statusChip = <Chip tone={ended ? 'coral' : 'mint'}>{status}</Chip>
+  const toggle = () => setCollapsed((shut) => !shut)
+
+  const name = card.candidateId ? (
+    <a
+      href={`#kandidaten/${card.candidateId}`}
+      title={t('{name} — Kandidatenakte öffnen', { name: card.candidateName })}
+      className="underline decoration-cockpit-line decoration-1 underline-offset-[5px] transition-colors hover:text-mint-300 hover:decoration-mint-400"
+    >
+      {card.candidateName}
+      <ExternalLink className="ml-1 inline h-3.5 w-3.5 align-[-1px] text-cockpit-faint" />
+    </a>
+  ) : (
+    card.candidateName
+  )
+  const client = onMandateClick ? (
+    <button
+      type="button"
+      onClick={onMandateClick}
+      title={t('Mandat öffnen')}
+      className="text-cockpit-dim underline-offset-2 transition-colors hover:text-cockpit-text hover:underline"
+    >
+      {card.client}
+    </button>
+  ) : (
+    <>{card.client}</>
+  )
+
+  if (compact && collapsed) {
+    const date = nextDate(card)
+    return (
+      <Panel tone="raised">
+        {/* The whole row opens the card; the name and the client keep their
+            own links, so a click on them is not also a toggle. The chevron
+            is the keyboard's way in. */}
+        <div
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest('a,button')) return
+            toggle()
+          }}
+          className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
+        >
+          <button
+            type="button"
+            onClick={toggle}
+            aria-expanded={false}
+            title={t('Prozess ausklappen')}
+            className="shrink-0 rounded-md border border-cockpit-line p-1 text-cockpit-faint transition-colors hover:border-cockpit-edge hover:text-cockpit-text"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+            <span className="sr-only">{t('Prozess ausklappen')}</span>
+          </button>
+          <span className="min-w-0 text-[14.5px] font-semibold text-cockpit-text">{name}</span>
+          <span className="min-w-0 truncate font-mono text-[12px] text-cockpit-faint">
+            {card.role} · {client}
+          </span>
+          <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+            {statusChip}
+            {date && (
+              <span className="font-mono text-[12px] text-cockpit-dim">{date}</span>
+            )}
+          </span>
+        </div>
+      </Panel>
+    )
+  }
 
   return (
     <Panel tone="raised" className="px-7 py-6">
@@ -71,39 +154,14 @@ export function ProcessCardPanel({
                 as a tag, so the obvious thing to click was the only thing
                 that did nothing. */}
             <h3 className="text-[19px] font-semibold text-cockpit-text">
-              {card.candidateId ? (
-                <a
-                  href={`#kandidaten/${card.candidateId}`}
-                  title={t('{name} — Kandidatenakte öffnen', { name: card.candidateName })}
-                  className="underline decoration-cockpit-line decoration-1 underline-offset-[5px] transition-colors hover:text-mint-300 hover:decoration-mint-400"
-                >
-                  {card.candidateName}
-                  <ExternalLink className="ml-1 inline h-3.5 w-3.5 align-[-1px] text-cockpit-faint" />
-                </a>
-              ) : (
-                card.candidateName
-              )}
+              {name}
               <span className="text-cockpit-faint"> · </span>
               {card.role}
             </h3>
-            {card.statusNote && <Chip tone="mint">{card.statusNote}</Chip>}
+            {statusChip}
           </div>
           <p className="mt-1 font-mono text-[13px] text-cockpit-faint">
-            {onMandateClick ? (
-              <button
-                type="button"
-                onClick={onMandateClick}
-                title={t('Mandat öffnen')}
-                className="text-cockpit-dim underline-offset-2 transition-colors hover:text-cockpit-text hover:underline"
-              >
-                {card.client}
-              </button>
-            ) : (
-              <>
-                {card.client}
-              </>
-            )}{' '}
-            · {card.paceLabel}
+            {client} · {card.paceLabel}
             {card.pacePro === 'demo' && (
               <sup
                 title={t('Demo-Wert — keine Verweilzeiten im Reporting')}
@@ -111,9 +169,6 @@ export function ProcessCardPanel({
               >
                 °
               </sup>
-            )}
-            {collapsed && current && (
-              <span className="text-cockpit-dim"> · {t('bei „{step}“', { step: current.label })}</span>
             )}
           </p>
         </div>
@@ -137,7 +192,7 @@ export function ProcessCardPanel({
 
         <button
           type="button"
-          onClick={() => setCollapsed((shut) => !shut)}
+          onClick={toggle}
           aria-expanded={!collapsed}
           title={collapsed ? t('Prozess ausklappen') : t('Prozess einklappen')}
           className="-mr-1 shrink-0 self-start rounded-lg border border-cockpit-line p-1.5 text-cockpit-faint transition-colors hover:border-cockpit-edge hover:text-cockpit-text"

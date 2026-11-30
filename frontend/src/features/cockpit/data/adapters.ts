@@ -43,7 +43,7 @@ const EXTRA_ROUND_PREFIX = 'interviewtermin_'
  *  untranslated.
  *
  *  This lives in one function because it first shipped as two: the tracker's
- *  own steps were fixed and `statusNote` was not, so a withdrawn process read
+ *  own steps were fixed and the status note was not, so a withdrawn process read
  *  "Withdrawn · Feedback Kunde" for one more deploy.
  */
 export function stepLabel(key: string, serverLabel?: string | null): string {
@@ -267,11 +267,6 @@ export function processCardsFromSteps(
             ? live(person.fee_eur, t('Honorar, eingetragen beim Schritt „Vertrag“'))
             : demo(0, t('Kein Honorarmodell hinterlegt')),
         feeEur: person.fee_eur ?? null,
-        statusNote: out
-          ? `${t('Abgesagt')} · ${stepLabel(out.step_key, out.label)}`
-          : person.next_appointment
-            ? t('Nächster Termin {when}', { when: dateTimeDe(person.next_appointment) })
-            : undefined,
         steps,
         editable: true,
         assessment: toAssessment(person.assessment),
@@ -412,7 +407,7 @@ export function closingDealsFromCards(cards: ProcessCard[]): ClosingDeal[] {
       mandateRef: card.mandateRef,
       client: card.client,
       fee: card.fee,
-      timing: card.statusNote ?? nextStepLabel(card),
+      timing: processStatus(card),
       chance: demo(
         card.progress.value,
         t('Aus den abgehakten Schritten abgeleitet — keine gelernte Abschlusschance'),
@@ -420,10 +415,74 @@ export function closingDealsFromCards(cards: ProcessCard[]): ClosingDeal[] {
     }))
 }
 
-/** "Wartet auf Offer & Zusage" — the step actually in play. */
-function nextStepLabel(card: ProcessCard): string {
-  const next = card.steps.find((s) => s.state === 'current' || s.state === 'pending')
-  return next ? t('wartet auf {step}', { step: next.label }) : t('offen')
+/** The step a process is on: the first one neither done nor ended. A demo
+ *  card marks it `blocked` rather than `current`, and a live one may have
+ *  none marked at all — it is still the step in play. */
+function stepInPlay(card: ProcessCard): ProcessStep | undefined {
+  return card.steps.find(
+    (s) => s.state === 'current' || s.state === 'blocked' || s.state === 'pending',
+  )
+}
+
+/** Mirrors `kind_for` in the backend's `pipeline/steps.py`: which steps are a
+ *  client's verdict, and which carry a date. A custom step is an appointment
+ *  there too ("Probearbeitstag am 14.10." is why one gets added). */
+function stepKind(key: string): 'feedback' | 'appointment' | 'milestone' {
+  if (key === 'feedback-1' || key === 'feedback-2') return 'feedback'
+  if (
+    key === 'interview' ||
+    key === 'finaltermin' ||
+    key.startsWith(EXTRA_ROUND_PREFIX) ||
+    key.startsWith('custom_')
+  ) {
+    return 'appointment'
+  }
+  return 'milestone'
+}
+
+/**
+ * ELI-84: where a process stands, as one sentence — "Feedback ausstehend",
+ * "Interview am 14.12.2026 · 10:30", "Termin offen: Finaltermin",
+ * "Abgesagt · Feedback", "wartet auf Vertrag".
+ *
+ * Read off the step in play, so the folded row, the open card and "Kurz vor
+ * Abschluss" say the same thing. It replaces `statusNote`, which the adapter
+ * filled from `next_appointment` — a date with no step attached, so
+ * "Nächster Termin 14.12." never said WHAT was on the 14th.
+ */
+export function processStatus(card: ProcessCard): string {
+  const out = card.steps.find((s) => s.state === 'out')
+  if (out) return `${t('Abgesagt')} · ${out.label}`
+
+  const step = stepInPlay(card)
+  if (!step) return t('Abgeschlossen')
+
+  const kind = stepKind(step.key)
+  if (kind === 'feedback') return t('Feedback ausstehend')
+  if (kind === 'appointment') {
+    if (!step.scheduledAt) return t('Termin offen: {step}', { step: step.label })
+    const when = dateTimeDe(step.scheduledAt, { year: true })
+    if (step.key === 'finaltermin') return t('Finaltermin am {when}', { when })
+    if (step.key === 'interview' || step.key.startsWith(EXTRA_ROUND_PREFIX)) {
+      return t('Interview am {when}', { when })
+    }
+    return t('{step} am {when}', { step: step.label, when })
+  }
+  return t('wartet auf {step}', { step: step.label })
+}
+
+/** The date column of the folded row: the next appointment that is set,
+ *  unless the status sentence already names it — "Feedback ausstehend" next
+ *  to "Finaltermin · 14.12.2026" says both things a recruiter plans around.
+ *  Nothing for a withdrawn process: its later dates will not happen. */
+export function nextDate(card: ProcessCard): string | null {
+  if (card.steps.some((s) => s.state === 'out')) return null
+  const inPlay = stepInPlay(card)
+  const next = card.steps.find(
+    (s) => s.state !== 'done' && s.scheduledAt && s !== inPlay,
+  )
+  if (!next?.scheduledAt) return null
+  return `${next.label} · ${dateTimeDe(next.scheduledAt, { year: true })}`
 }
 
 export function mandatesFromCards(
@@ -503,12 +562,14 @@ export function mandateFromJob(job: JobDTO, companyName: string | null): Mandate
 const TZ = 'Europe/Berlin'
 
 /** "14.08. · 10:30", or the plain date when no time was agreed — midnight is
- *  how a date-only cell ("25.08.") arrives. */
-function dateTimeDe(iso: string): string {
+ *  how a date-only cell ("25.08.") arrives. `year` for a sentence that has to
+ *  stand on its own ("Interview am 14.08.2026"). */
+function dateTimeDe(iso: string, { year = false }: { year?: boolean } = {}): string {
   const when = new Date(iso)
   const date = when.toLocaleDateString(locale(), {
     day: '2-digit',
     month: '2-digit',
+    ...(year ? { year: 'numeric' as const } : {}),
     timeZone: TZ,
   })
   const time = when.toLocaleTimeString(locale(), {

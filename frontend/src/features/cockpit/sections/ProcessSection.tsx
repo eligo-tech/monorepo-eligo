@@ -171,11 +171,12 @@ export function ProcessSection({
 
               {/* The rail is the design's: candidates hang off their mandate
                   rather than floating next to it. */}
-              <div className="ml-[7px] space-y-3 border-l-2 border-cockpit-line pl-[13px]">
+              <div className="ml-[7px] space-y-1.5 border-l-2 border-cockpit-line pl-[13px]">
                 {mandate.cards.map((card) => (
                   <ProcessCardPanel
                     key={card.id}
                     card={card}
+                    compact
                     onAddStep={
                       card.editable
                         ? async (label, after) => {
