@@ -1453,6 +1453,9 @@ export interface CompanyPageDTO {
     /** ELI-69: "Angelegt von" — the account that added it, as named then; null = unknown. */
     created_by_user_id?: string | null
     created_by_name?: string | null
+    /** ELI-79: Markt's "Personalberatung" (a linked site's name) and this
+     *  workspace's correction — null follows Markt. */
+    agency?: CompanyAgencyDTO | null
   }
   managers: CompanyPersonDTO[]
   leads: CompanyPersonDTO[]
@@ -1462,6 +1465,28 @@ export interface CompanyPageDTO {
   market: CompanyMarketDTO
   /** ELI-33 2b: same name in Markt, another or unknown town — to confirm. */
   suggestions?: MarketSuggestionDTO[]
+}
+
+export interface CompanyAgencyDTO {
+  markt: boolean
+  override: boolean | null
+}
+
+/** ELI-79: what "Mit anderem Unternehmen zusammenführen" would move. */
+export interface CompanyMergePreviewDTO {
+  source: { id: string; name: string; location: string | null }
+  target: { id: string; name: string; location: string | null }
+  managers: number
+  leads: number
+  mandates: number
+  market_links: number
+  notes: number
+  follow_ups: number
+  /** Fields the kept company is missing and takes from the duplicate. */
+  fills: string[]
+  status_carried: boolean
+  /** People at both under the same name — not merged automatically. */
+  same_names: string[]
 }
 
 export interface MarketSuggestionDTO {

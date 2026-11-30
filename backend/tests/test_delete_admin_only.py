@@ -42,6 +42,9 @@ EXEMPT: dict[tuple[str, str], str] = {
 DELETING_POSTS: set[tuple[str, str]] = {
     ("POST", "/erasure/candidates/{candidate_id}"),
     ("POST", "/erasure/managers/{manager_id}"),
+    # ELI-79: a merge removes the duplicate company (its people, mandates and
+    # links move first, but the row itself is deleted) — ELI-27 applies.
+    ("POST", "/companies/{company_id}/merge-into/{target_id}"),
 }
 
 _ADMIN_GUARDS = {"require_admin", "require_admin_to_delete"}

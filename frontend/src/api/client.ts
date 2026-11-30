@@ -24,6 +24,7 @@ import type {
   CompanyOverviewRowDTO,
   CreatorDTO,
   CompanyPageDTO,
+  CompanyMergePreviewDTO,
   CompanyStatus,
   NewCompanyPayload,
   CVExtractionResultDTO,
@@ -196,6 +197,26 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ signed_on: signedOn }),
     }),
+
+  /** ELI-79: "Ist (k)eine Personalberatung" — this workspace's correction of
+   *  Markt's name rule; null follows Markt again. */
+  setCompanyAgency: (id: string, isAgency: boolean | null) =>
+    request<CompanyPageDTO>(`/companies/${id}/agency`, {
+      method: 'PUT',
+      body: JSON.stringify({ is_agency: isAgency }),
+    }),
+
+  /** ELI-79: this workspace's companies by name — the merge target picker. */
+  findCompanies: (q: string) =>
+    request<CompanyOverviewRowDTO[]>(`/companies/overview?q=${encodeURIComponent(q)}`),
+
+  /** ELI-79: what merging `id` into `targetId` would move. Writes nothing. */
+  companyMergePreview: (id: string, targetId: string) =>
+    request<CompanyMergePreviewDTO>(`/companies/${id}/merge-into/${targetId}`),
+
+  /** ELI-79: merge the duplicate `id` into `targetId`; answers with the kept page. */
+  mergeCompany: (id: string, targetId: string) =>
+    request<CompanyPageDTO>(`/companies/${id}/merge-into/${targetId}`, { method: 'POST' }),
 
   /** ELI-15/64: Ist vs. Ziel, goals and the Prozess funnel for one period. */
   tracking: (period: TrackingPeriod, who = 'team') =>

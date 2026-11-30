@@ -131,6 +131,7 @@ async def prefill(
     """The proposal for the form. `found`: `corpus` (the ad is in Markt),
     `not_in_corpus` (a link Markt does not hold — paste the text), `text`
     (read from the pasted text). Writes nothing."""
+    from app.domain.companies import agency
     from app.domain.hub import posting_links, suppression
     from app.domain.hub.models import HubAdContact, HubCompany, HubJobPosting, HubPostingPayload
     from app.domain.hub.schemas import source_detail_url
@@ -171,7 +172,8 @@ async def prefill(
             "company_name": company.name,
             "posting_id": posting.id,
             "source_url": source_detail_url(posting.source, posting.external_id) or posting.source_url,
-            "is_agency": bool(company.staffing_name),
+            # Markt's name rule, unless this workspace corrected it (ELI-79).
+            "is_agency": await agency.is_agency(session, tenant_id, company),
             "contacts": [_public(p) for p in people],
             "contacts_withheld": withheld,
         }

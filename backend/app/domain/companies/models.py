@@ -13,7 +13,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 from app.domain.common.mixins import CreatedByMixin, IDMixin, TenantMixin, TimestampMixin
-from app.domain.common.types import JSONDict
+from app.domain.common.types import JSONDict, JSONList
 
 
 class Company(Base, IDMixin, TenantMixin, TimestampMixin, CreatedByMixin):
@@ -58,3 +58,17 @@ class Company(Base, IDMixin, TenantMixin, TimestampMixin, CreatedByMixin):
     #: time and content hash. Written only through the verification gate.
     #: Null: never checked.
     impressum: Mapped[dict | None] = mapped_column(JSONDict, nullable=True)
+
+    #: ELI-79: this workspace's correction of Markt's "Personalberatung" flag
+    #: (`hub_companies.staffing_name`, decided by the NAME at ingest). True =
+    #: is one, False = is none, NULL = follow Markt. Kept here, never on the
+    #: shared corpus row: one workspace's correction is not another's. It
+    #: applies to the Markt sites linked to this company (`hub_company_link`).
+    is_agency: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    #: ELI-79 "Unternehmen zusammenführen": the companies merged into this
+    #: one — `{id, name, location, source, external_id, merged_at}` each, the
+    #: duplicate's own list included. Read so that the duplicate does not
+    #: come back: an ATS re-import (`source` + `external_id`), a file import
+    #: and "+ Unternehmen" (`name`) land here, and the erasure guard still
+    #: knows the employer by its old name. Company names and ids only.
+    merged_identities: Mapped[list] = mapped_column(JSONList, default=list, nullable=False)

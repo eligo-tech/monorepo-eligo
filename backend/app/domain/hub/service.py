@@ -1633,6 +1633,7 @@ async def _search_candidates(
     sizes: list[str] | None = None,
     employees: list[str] | None = None,
     employees_unknown: bool = False,
+    tenant_id: uuid.UUID | None = None,
 ):
     """Which employers the query matches, and the pieces built along the way.
 
@@ -1720,8 +1721,12 @@ async def _search_candidates(
         )
 
     if exclude_agencies:
-        # A stored verdict (`HubCompany.staffing_name`), not a name scan.
-        candidates = candidates.where(HubCompany.staffing_name.is_(False))
+        # A stored verdict (`HubCompany.staffing_name`), not a name scan —
+        # unless this workspace corrected it for a site it linked (ELI-79,
+        # `companies.is_agency`; never written to the shared row).
+        from app.domain.companies.agency import not_an_agency
+
+        candidates = candidates.where(not_an_agency(tenant_id))
 
     if sizes:
         candidates = candidates.where(_employer_sized(candidates, sizes))
@@ -1966,6 +1971,7 @@ async def search_employers(
     exclude_agencies: bool = False,
     sizes: list[str] | None = None,
     employees: list[str] | None = None,
+    tenant_id: uuid.UUID | None = None,
 ) -> list[dict]:
     """Search the corpus and return EMPLOYERS, not company rows.
 
@@ -1998,7 +2004,7 @@ async def search_employers(
         posting_filters,
     ) = await _search_candidates(
         session, q=q, city=city, regions=regions, berufsfelder=berufsfelder, families=families,
-        exclude_agencies=exclude_agencies, sizes=sizes, employees=employees,
+        exclude_agencies=exclude_agencies, sizes=sizes, employees=employees, tenant_id=tenant_id,
     )
 
     # ONE predicate for what counts as a matching role, used for both the
@@ -2225,6 +2231,7 @@ async def count_employers(
     sizes: list[str] | None = None,
     employees: list[str] | None = None,
     employees_unknown: bool = False,
+    tenant_id: uuid.UUID | None = None,
 ) -> int:
     """How many employers the query matches in total.
 
@@ -2242,7 +2249,7 @@ async def count_employers(
     ) = await _search_candidates(
         session, q=q, city=city, regions=regions, berufsfelder=berufsfelder, families=families,
         exclude_agencies=exclude_agencies, sizes=sizes, employees=employees,
-        employees_unknown=employees_unknown,
+        employees_unknown=employees_unknown, tenant_id=tenant_id,
     )
     if min_relevance <= 1:
         # Nothing is excluded, so the cheap shape is also the correct one.
