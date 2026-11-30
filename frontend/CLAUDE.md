@@ -140,6 +140,13 @@ person: "Das ist unser Unternehmen" (the other sites shown are ruled out),
 "Alle davon" (a chain), "Keiner davon"; a link can be undone. Filter "Zu prüfen". Company names on the manager page
 and in Leads link there; `#managers/<id>` opens a manager.
 **Mandate** (key `mandate`, `JobsScreen`) are the workspace's own jobs.
+ELI-83: the list opens on "Aktiv" and remembers the status chip and the
+"Angelegt von" filter per browser (`hooks/useRemembered.useRememberedChoice`,
+an invalid stored value falls back); an "Angelegt von" column shows who
+brought each mandate in. "Laufende Prozesse" and the MandateDrawer show only
+active processes — live mandates, nobody rejected (`data/adapters.activeMandates`);
+the drawer hides inactive mandates and leads behind "Inaktive & Leads zeigen",
+a picked shortlist keeps its mandates, the single-mandate view its full history.
 Retired hashes still land: `kontakte` → `leads`, `jobs` → `mandate`;
 Workspace, Projekte and Anrufen → `leads`, so old links still land somewhere.
 **Tracking** (`TrackingScreen`, key `tracking`, back in the menu since ELI-64)

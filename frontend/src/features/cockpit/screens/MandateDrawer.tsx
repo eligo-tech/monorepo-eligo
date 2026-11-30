@@ -23,9 +23,16 @@ import { PanelLeftClose, PanelLeftOpen, Plus, Search } from 'lucide-react'
 
 import { cn } from '@/lib/cn'
 import { useRemembered } from '@/hooks/useRemembered'
+import { isActiveCard } from '../data/adapters'
 import type { Mandate } from '../data/types'
+import { isLive, jobStatusLabel } from '../ui/jobStatus'
 
 const STORAGE_KEY = 'eligo.mandateDrawer.open'
+/** ELI-83: whether finished mandates and Markt leads are listed too. */
+const CLOSED_KEY = 'eligo.mandateDrawer.showClosed'
+
+/** Processes still running on this mandate — rejected ones do not count. */
+const activeCount = (mandate: Mandate) => mandate.cards.filter(isActiveCard).length
 
 function matches(mandate: Mandate, query: string): boolean {
   if (!query) return true
@@ -62,11 +69,12 @@ function Row({
         <span className="block truncate text-[13px]">{mandate.title}</span>
         <span className="block truncate text-[11.5px] text-cockpit-faint">
           {mandate.client}
+          {!isLive(mandate.status) && mandate.status ? ` · ${jobStatusLabel(mandate.status)}` : ''}
         </span>
       </span>
-      {mandate.cards.length > 0 && (
+      {activeCount(mandate) > 0 && (
         <span className="shrink-0 font-mono text-[11px] text-mint-400">
-          {mandate.cards.length}
+          {activeCount(mandate)}
         </span>
       )}
     </button>
@@ -89,14 +97,21 @@ export function MandateDrawer({
 }) {
   const [open, setOpen] = useRemembered(STORAGE_KEY, true)
   const [query, setQuery] = useState('')
+  // ELI-83: active by default. Finished mandates and leads from Markt are one
+  // click away, and the choice is remembered; a selected one always shows.
+  const [showClosed, setShowClosed] = useRemembered(CLOSED_KEY, false)
 
-  const { running, rest } = useMemo(() => {
+  const { running, rest, closed, closedTotal } = useMemo(() => {
     const visible = mandates.filter((m) => matches(m, query))
+    const live = visible.filter((m) => isLive(m.status))
+    const notLive = visible.filter((m) => !isLive(m.status))
     return {
-      running: visible.filter((m) => m.cards.length > 0),
-      rest: visible.filter((m) => m.cards.length === 0),
+      running: live.filter((m) => activeCount(m) > 0),
+      rest: live.filter((m) => activeCount(m) === 0),
+      closed: showClosed ? notLive : notLive.filter((m) => activeIds.includes(m.id)),
+      closedTotal: notLive.length,
     }
-  }, [mandates, query])
+  }, [mandates, query, showClosed, activeIds])
 
   if (!open) {
     return (
@@ -206,7 +221,36 @@ export function MandateDrawer({
           </>
         )}
 
-        {running.length === 0 && rest.length === 0 && (
+        {closed.length > 0 && (
+          <>
+            <p className="px-2.5 pb-1 pt-3 font-mono text-[10.5px] uppercase tracking-[0.1em] text-cockpit-faint">
+              {t('Inaktiv & Leads')} · {closed.length}
+            </p>
+            {closed.map((mandate) => (
+              <Row
+                key={mandate.id}
+                mandate={mandate}
+                active={activeIds.includes(mandate.id)}
+                onSelect={() => onSelect(mandate.id)}
+              />
+            ))}
+          </>
+        )}
+
+        {closedTotal > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowClosed((v) => !v)}
+            aria-pressed={showClosed}
+            className="mt-2 w-full px-2.5 py-1.5 text-left font-mono text-[11px] text-cockpit-faint transition-colors hover:text-cockpit-text"
+          >
+            {showClosed
+              ? t('Inaktive & Leads ausblenden')
+              : t('Inaktive & Leads zeigen · {n}', { n: closedTotal })}
+          </button>
+        )}
+
+        {running.length === 0 && rest.length === 0 && closed.length === 0 && query && (
           <p className="px-2.5 py-6 text-center text-[12.5px] text-cockpit-faint">
             {t('Kein Mandat passt zu „{query}“.', { query })}
           </p>

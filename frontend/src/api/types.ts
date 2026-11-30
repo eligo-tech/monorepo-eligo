@@ -241,6 +241,10 @@ export interface JobDTO {
   copied_from_job_id?: string | null
   created_at: string
   updated_at: string
+  /** ELI-83 "Angelegt von": who brought the mandate in — set by the system at
+   *  creation, never edited; null when unknown (an import, an older row). */
+  created_by_user_id?: string | null
+  created_by_name?: string | null
   /** Briefing points with no other column (ELI-47). Optional: a backend
    *  that has not deployed yet does not send them. */
   tasks?: string | null

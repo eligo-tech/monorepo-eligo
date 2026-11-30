@@ -9,7 +9,7 @@ import { locale } from '@/i18n/format'
 
 import { t } from '@/i18n'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Archive,
   ArrowUpRight,
@@ -25,6 +25,7 @@ import {
 import { api } from '@/api/client'
 import type { CompanyDTO, JobDTO } from '@/api/types'
 import { useAsync } from '@/hooks/useAsync'
+import { useRememberedChoice } from '@/hooks/useRemembered'
 import { cn } from '@/lib/cn'
 import { searchScore } from '@/lib/search'
 import { Button } from '../ui/forms'
@@ -38,12 +39,33 @@ import {
   jobStatusLabel,
 } from '../ui/jobStatus'
 import { MandateEditor } from './MandateEditor'
+import { useCreatorLabel } from '@/auth/memberNames'
+import { CreatedByFilter } from '../ui/createdBy'
+import { useCreators } from '../data/useCreators'
 
 
 
 const GRID =
-  'grid-cols-[1.5rem_minmax(0,2.5fr)_minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,1.3fr)_15rem_3.5rem]'
-const COLUMNS = ['', t('Titel'), t('Firma'), t('Ort'), t('Gehaltsband'), t('Status'), '']
+  'grid-cols-[1.5rem_minmax(0,2.5fr)_minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(0,1.2fr)_15rem_3.5rem]'
+const COLUMNS = ['', t('Titel'), t('Firma'), t('Ort'), t('Gehaltsband'), t('Angelegt von'), t('Status'), '']
+
+/** ELI-83: the Mandate list opens on "Aktiv" and remembers the last choice
+ *  per browser. Keys are storage, not copy — never translated. */
+const STATUS_KEY = 'eligo.mandate.filter.status'
+const CREATOR_KEY = 'eligo.mandate.filter.createdBy'
+const DEFAULT_STATUS = 'active'
+
+/** A stored status is still a chip: "" (Alle) or one of `JOB_STATUSES`. */
+export function isStatusChoice(value: string): boolean {
+  return value === '' || (JOB_STATUSES as readonly string[]).includes(value)
+}
+
+/** A stored creator is "" (Alle), "me" (Ich), or an account id the server
+ *  accepts (≤ 80 characters, like `created_by` on `/jobs`). Whether that
+ *  account still added a mandate here is checked once the choices arrive. */
+export function isCreatorChoice(value: string): boolean {
+  return value.length <= 80 && !/\s/.test(value)
+}
 
 /** "85.000–95.000 €", or the honest gap. A mandate without a ceiling applies
  *  no salary filter at all, which is worth seeing at a glance. */
@@ -182,7 +204,19 @@ export function JobsScreen({
   // Bumped after a mandate is created, so the list re-reads: `useAsync` has
   // no reload of its own, it re-runs when its deps change.
   const [reloadKey, setReloadKey] = useState(0)
-  const jobs = useAsync<JobDTO[]>(() => api.jobs(), [reloadKey])
+  // ELI-83 "Angelegt von": filtered by the server, like Leads and Unternehmen.
+  const [createdBy, setCreatedBy] = useRememberedChoice(CREATOR_KEY, '', isCreatorChoice)
+  const creators = useCreators('jobs', reloadKey)
+  const creatorLabel = useCreatorLabel()
+  const jobs = useAsync<JobDTO[]>(() => api.jobs(undefined, createdBy || undefined), [reloadKey, createdBy])
+  // A remembered creator who no longer appears among this workspace's
+  // creators (another workspace, an older build) falls back to Alle rather
+  // than leaving an empty list behind a select that cannot show the choice.
+  useEffect(() => {
+    if (createdBy && createdBy !== 'me' && creators.length > 0 && !creators.some((c) => c.user_id === createdBy)) {
+      setCreatedBy('')
+    }
+  }, [createdBy, creators, setCreatedBy])
   const companies = useAsync<CompanyDTO[]>(() => api.companies(), [reloadKey])
 
   const companyName = useMemo(() => {
@@ -208,7 +242,7 @@ export function JobsScreen({
   const [copyFailed, setCopyFailed] = useState(false)
 
   const [filter, setFilter] = useState('')
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useRememberedChoice(STATUS_KEY, DEFAULT_STATUS, isStatusChoice)
   // 63 of 76 mandates carry no Muss-Kriterien, which makes the matcher's
   // deterministic half a no-op for most of the book. Not visible from a
   // list of titles, so it gets its own lens.
@@ -285,6 +319,7 @@ export function JobsScreen({
   const reset = () => {
     setFilter('')
     setStatus('')
+    setCreatedBy('')
     onClearQuery?.()
   }
 
@@ -347,6 +382,8 @@ export function JobsScreen({
           >
             {t('ohne Muss-Kriterien')} {withoutCriteria}
           </button>
+
+          <CreatedByFilter value={createdBy} onChange={setCreatedBy} creators={creators} />
 
           <div className="flex flex-wrap gap-1.5">
             {[{ value: '', label: t('Alle') }, ...JOB_STATUSES.map((v) => ({ value: v, label: jobStatusLabel(v) }))].map((option) => (
@@ -416,7 +453,9 @@ export function JobsScreen({
           </Panel>
         )}
 
-        {!jobs.loading && !jobs.error && rows.length === 0 && all.length > 0 && (
+        {/* A creator with no mandates is a filter that matched nothing, not
+            an empty workspace (ELI-83). */}
+        {!jobs.loading && !jobs.error && rows.length === 0 && (all.length > 0 || createdBy) && (
           <Panel className="p-6">
             <div className="flex flex-wrap items-center gap-3">
               <p className="text-[14px] text-cockpit-dim">
@@ -433,7 +472,7 @@ export function JobsScreen({
           </Panel>
         )}
 
-        {!jobs.loading && !jobs.error && all.length === 0 && (
+        {!jobs.loading && !jobs.error && all.length === 0 && !createdBy && (
           <Panel className="p-6">
             <div className="flex items-start gap-3">
               <span className="rounded-md border border-cockpit-line p-2 text-cockpit-faint">
@@ -561,6 +600,12 @@ export function JobsScreen({
                   ) : (
                     <span className="truncate text-cockpit-faint">{t('kein Band')}</span>
                   )}
+                </span>
+                <span
+                  className="truncate font-mono text-[13px] text-cockpit-dim"
+                  title={t('Vom System beim Anlegen gesetzt, nicht änderbar.')}
+                >
+                  {creatorLabel(job.created_by_user_id, job.created_by_name) ?? '—'}
                 </span>
                 <span className="flex items-center gap-1.5">
                   <StatusPicker

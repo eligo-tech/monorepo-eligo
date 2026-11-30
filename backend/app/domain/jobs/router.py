@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.ratelimit import paid_ai_quota
 from app.core.auth import Actor, get_current_actor, get_current_tenant
 from app.core.database import get_db
+from app.domain.common import creators
 from app.domain.common.enums import InteractionType
 from app.domain.managers import service as managers_service
 from app.domain.pipeline import service as pipeline_service
@@ -21,6 +22,7 @@ from app.domain.managers.schemas import (
 )
 from app.domain.jobs import service
 from app.domain.jobs import jobspec
+from app.domain.jobs.models import Job
 from app.domain.jobs.schemas import (
     CriteriaSuggestion,
     JobCopy,
@@ -42,12 +44,27 @@ async def list_jobs(
         default=None,
         description="active | inactive. Legacy spellings are understood.",
     ),
+    created_by: str | None = Query(
+        default=None, max_length=80, description='ELI-83 "Angelegt von": an account id, or "me"'
+    ),
+    actor: Actor = Depends(get_current_actor),
     db: AsyncSession = Depends(get_db),
 ) -> list[JobRead]:
     rows = await service.list_jobs(
-        db, tenant_id=tenant_id, limit=limit, status=status
+        db, tenant_id=tenant_id, limit=limit, status=status,
+        created_by=creators.resolve(created_by, actor.user_id),
     )
     return [JobRead.model_validate(r) for r in rows]
+
+
+@router.get("/creators", response_model=list[creators.Creator])
+async def job_creators(
+    tenant_id: uuid.UUID = Depends(get_current_tenant),
+    db: AsyncSession = Depends(get_db),
+) -> list[creators.Creator]:
+    """ELI-83: the choices of "Angelegt von" — every account that brought a
+    mandate in THIS workspace. Before `/{job_id}`."""
+    return [creators.Creator(**c) for c in await creators.creators(db, Job, tenant_id=tenant_id)]
 
 
 @router.get("/{job_id}", response_model=JobRead)

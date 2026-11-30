@@ -31,6 +31,7 @@ async def list_jobs(
     limit: int = 100,
     status: str | None = None,
     exclude_status: str | None = None,
+    created_by: str | None = None,
 ) -> list[Job]:
     """The workspace's mandates, optionally one status only.
 
@@ -47,6 +48,9 @@ async def list_jobs(
         stmt = stmt.where(Job.status.in_(job_status_spellings(status)))
     if exclude_status:
         stmt = stmt.where(Job.status.not_in(job_status_spellings(exclude_status)))
+    if created_by is not None:
+        # ELI-83 "Angelegt von": an account id, resolved from "me" by the router.
+        stmt = stmt.where(Job.created_by_user_id == created_by)
     result = await session.execute(stmt.order_by(Job.title).limit(limit))
     return list(result.scalars().all())
 

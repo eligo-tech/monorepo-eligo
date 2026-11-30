@@ -24,7 +24,7 @@ import { useMemo, useState } from 'react'
 import { api } from '@/api/client'
 import { useAsync } from '@/hooks/useAsync'
 import { NewMandate } from './NewMandate'
-import { mandateFromJob } from '../data/adapters'
+import { activeMandates, mandateFromJob } from '../data/adapters'
 import type { CockpitState } from '../data/useCockpitData'
 import type { ScreenKey } from '../CockpitShell'
 
@@ -58,7 +58,11 @@ export function CockpitScreen({
       const running = byId.get(job.id)
       if (running) {
         // The process feed carries no certifications; the job row does.
-        byId.set(job.id, { ...running, certifications: job.required_certifications ?? [] })
+        byId.set(job.id, {
+          ...running,
+          certifications: job.required_certifications ?? [],
+          status: running.status ?? job.status,
+        })
         continue
       }
       byId.set(job.id, mandateFromJob(job, companyName.get(job.client_company_id) ?? null))
@@ -78,6 +82,15 @@ export function CockpitScreen({
     [mandates, selectedIds],
   )
   const mandate = selectedIds.length === 1 ? selection[0] : undefined
+
+  // ELI-83: "Laufende Prozesse" shows what is still running — live mandates,
+  // nobody rejected. A shortlist keeps the mandates the recruiter picked,
+  // whatever their status; the single-mandate view keeps its full history.
+  const running = useMemo(() => activeMandates(data.mandates), [data.mandates])
+  const runningInSelection = useMemo(
+    () => activeMandates(selection, { anyJobStatus: true }),
+    [selection],
+  )
 
   // The workspace's Stammdaten need the client record and its manager. Both
   // are fetched only while a mandate is in focus — the overall view has no
@@ -152,7 +165,7 @@ export function CockpitScreen({
           </header>
 
           <ProcessSection
-            mandates={selection}
+            mandates={runningInSelection}
             isLive={live.processes}
             unavailable={live.unavailable}
             loading={loading}
@@ -227,7 +240,7 @@ export function CockpitScreen({
         <SignalsPanel signals={data.signals} />
         <RevenueSection slides={data.slides} closingIsLive={live.closing} />
         <ProcessSection
-          mandates={data.mandates}
+          mandates={running}
           isLive={live.processes}
           unavailable={live.unavailable}
           loading={loading}

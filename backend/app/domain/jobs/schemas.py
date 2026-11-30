@@ -56,6 +56,10 @@ class JobRead(JobBase):
     copied_from_job_id: uuid.UUID | None = None
     created_at: dt.datetime
     updated_at: dt.datetime
+    #: ELI-83: "Angelegt von" — the account that brought the mandate in, as
+    #: named then. Set by the system at creation, never edited; NULL = not known.
+    created_by_user_id: str | None = None
+    created_by_name: str | None = None
 
     @field_validator("status", mode="before")
     @classmethod

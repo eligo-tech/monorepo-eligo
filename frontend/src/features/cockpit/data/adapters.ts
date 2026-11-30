@@ -21,6 +21,7 @@ import type {
   ProcessStepDTO,
 } from '@/api/types'
 import { buildSteps, PROCESS_STEPS } from './mock'
+import { isLive } from '../ui/jobStatus'
 
 /** Mirrors `EXTRA_ROUND_PREFIX` in the backend's `pipeline/steps.py`: a
  *  second or third interview round arrives as "interviewtermin_3". */
@@ -525,6 +526,35 @@ export function mandatesFromCards(
       b.cards.length - a.cards.length ||
       a.title.localeCompare(b.title),
   )
+}
+
+/** A process still running: nobody has turned the candidate down (ELI-83). */
+export function isActiveCard(card: ProcessCard): boolean {
+  return !card.steps.some((s) => s.state === 'out')
+}
+
+/**
+ * ELI-83: "In allen Ansichten sollen die aktiven Prozesse angezeigt werden."
+ *
+ * Only processes still running, on live mandates — not a finished
+ * (`inactive`) mandate, not a lead from Markt, not a rejected candidate. A
+ * mandate left with nobody running drops out. A mandate without a status (a
+ * demo card, or a backend that does not send one) counts as live, the same
+ * reading `isLive` gives it.
+ *
+ * `anyJobStatus` keeps every mandate the recruiter explicitly picked (the
+ * shortlist from the Mandate list) and only drops the rejected processes.
+ * Returns new objects; the input is untouched, so the per-mandate view still
+ * has the full history.
+ */
+export function activeMandates(
+  mandates: Mandate[],
+  { anyJobStatus = false }: { anyJobStatus?: boolean } = {},
+): Mandate[] {
+  return mandates
+    .filter((m) => anyJobStatus || isLive(m.status))
+    .map((m) => ({ ...m, cards: m.cards.filter(isActiveCard) }))
+    .filter((m) => m.cards.length > 0)
 }
 
 /**

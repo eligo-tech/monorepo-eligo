@@ -277,8 +277,14 @@ export const api = {
   /** The workspace's mandates. `status` filters in the DATABASE: the list is
    *  capped, so filtering what already arrived shows "the active ones among
    *  the first hundred" and labels them the active ones. */
-  jobs: (status?: string) =>
-    request<JobDTO[]>(`/jobs${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+  /** `createdBy` (ELI-83): an account id or "me" — filtered by the server. */
+  jobs: (status?: string, createdBy?: string) => {
+    const params = new URLSearchParams()
+    if (status) params.set('status', status)
+    if (createdBy) params.set('created_by', createdBy)
+    const qs = params.toString()
+    return request<JobDTO[]>(`/jobs${qs ? `?${qs}` : ''}`)
+  },
 
   /** Reuse an old mandate — "alte Jobs als Kopie wiederverwenden" (ELI-7).
    *
@@ -477,11 +483,13 @@ export const api = {
 
   /** ELI-69: the accounts that added leads, managers or companies in this
    *  workspace — the choices of "Angelegt von". */
-  creators: (kind: 'leads' | 'managers' | 'companies') =>
+  creators: (kind: 'leads' | 'managers' | 'companies' | 'jobs') =>
     request<CreatorDTO[]>(
       kind === 'companies'
         ? '/companies/creators'
-        : `/managers/creators?stage=${kind === 'leads' ? 'bus_dev' : 'manager'}`,
+        : kind === 'jobs'
+          ? '/jobs/creators'
+          : `/managers/creators?stage=${kind === 'leads' ? 'bus_dev' : 'manager'}`,
     ),
 
   /** ELI-33: one company — managers, leads, mandates, Impressum switchboard. */
