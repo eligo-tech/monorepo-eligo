@@ -391,7 +391,15 @@ async def _company_index(
     rows = (
         await session.execute(select(Company).where(Company.tenant_id == tenant_id))
     ).scalars()
-    return {row.name.strip().lower(): row.id for row in rows if row.name}
+    rows = list(rows)
+    index = {row.name.strip().lower(): row.id for row in rows if row.name}
+    # ELI-79: a company merged into another is filed under the one it went
+    # into, so a re-import by its old name does not bring the duplicate back.
+    for row in rows:
+        for old in row.merged_identities or []:
+            if old.get("name"):
+                index.setdefault(old["name"].strip().lower(), row.id)
+    return index
 
 
 async def _create_company_stub(

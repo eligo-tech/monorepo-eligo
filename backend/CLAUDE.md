@@ -283,7 +283,12 @@ These are enforced in code. Do not route around them.
   is set at ingest by `resolution.looks_like_staffing_firm` — the EURES name
   rule (brands + staffing words), without its ad-text arm — and backfilled by
   migration 0070; "Personalberatungen ausblenden" (`exclude_agencies`) is a
-  column check on it, never a name scan per request. Size (`size=s|m|l|xl`)
+  column check on it, never a name scan per request. ELI-79: a workspace
+  corrects it on the company page (`PUT /companies/{id}/agency`,
+  `companies/agency.py`) — `companies.is_agency` (NULL = follow Markt,
+  migration 0088), never written to `hub_companies`; it applies to the Markt
+  sites linked to that company, and `exclude_agencies` (with the request's
+  `tenant_id`) and the "+ Lead" prefill's `is_agency` honour it. Size (`size=s|m|l|xl`)
   is the employer's open ads in the corpus over ALL its sites (1–4 · 5–19 ·
   20–99 · 100+) — the UI says "Offene Stellen", never "Mitarbeiter".
 - **Employer headcount** (ELI-54, `hub/headcount.py`, migration 0082):
@@ -492,6 +497,20 @@ Three domain facts worth knowing before you add a field:
   output and how two systems can feed one workspace without colliding. Adding
   one = a module plus a line in the factory; nothing else changes, including
   the settings screen.
+- **`companies/merge.py`** (ELI-79) "Unternehmen zusammenführen":
+  `GET|POST /companies/{id}/merge-into/{target_id}` (preview · merge). One
+  transaction: `managers.company_id`, `jobs.client_company_id` and
+  `hub_company_link.company_id` are re-pointed (people keep provenance and
+  Art. 14 state; notes, phones, follow-ups hang on the person), empty target
+  fields are filled, a person's Lead/Kunde decision only where the target has
+  none, the source is deleted. Its identity goes to
+  `companies.merged_identities`, which `find_existing`, the file import's
+  name index, the ATS import's `(source, external_id)` lookup and
+  `erasure.employer_names` read — so the duplicate does not come back and an
+  erased person stays held back under the old name. Receipts on both ids
+  (`recruiter_company_merge`), references only. Self → 422, another
+  workspace's → 404. A new table referencing `companies.id` must be added
+  to the merge, or the merge's FK delete fails on Postgres.
 - **`followups`** (ELI-44) are Wiedervorlagen: one row per dated to-do on
   exactly one person (`manager_id` — Leads are managers — or
   `candidate_id`, check constraint), open until marked done. Not a column

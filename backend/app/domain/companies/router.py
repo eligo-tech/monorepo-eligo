@@ -14,8 +14,9 @@ from app.core.database import get_db
 from app.domain.common import creators
 from app.domain.companies import service
 from app.domain.companies.models import Company
-from app.domain.companies import market
+from app.domain.companies import agency, market, merge
 from app.domain.companies.schemas import (
+    AgencyWrite,
     CompanyCreate,
     CompanyOverviewRow,
     CompanyPage,
@@ -23,6 +24,7 @@ from app.domain.companies.schemas import (
     CompanyStatusUpdate,
     FrameworkContractWrite,
     MarketSites,
+    MergePreview,
 )
 from app.domain.hub.schemas import Switchboard
 
@@ -232,3 +234,60 @@ async def _framework(db: AsyncSession, actor: Actor, company_id: uuid.UUID, sign
     except LookupError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "company not found") from exc
     return await _page_or_404(db, actor.tenant_id, company_id)
+
+
+@router.put("/{company_id}/agency", response_model=CompanyPage)
+async def set_company_agency(
+    company_id: uuid.UUID,
+    payload: AgencyWrite,
+    actor: Actor = Depends(get_current_actor),
+    db: AsyncSession = Depends(get_db),
+) -> CompanyPage:
+    """ELI-79: "Ist (k)eine Personalberatung" — this workspace's correction
+    of Markt's name rule; null follows Markt again. A receipt names the
+    person. The shared Markt row is never written."""
+    try:
+        await agency.set_agency(
+            db, tenant_id=actor.tenant_id, company_id=company_id, value=payload.is_agency, actor=actor.name
+        )
+    except LookupError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "company not found") from exc
+    return await _page_or_404(db, actor.tenant_id, company_id)
+
+
+@router.get("/{company_id}/merge-into/{target_id}", response_model=MergePreview)
+async def merge_preview(
+    company_id: uuid.UUID,
+    target_id: uuid.UUID,
+    tenant_id: uuid.UUID = Depends(get_current_tenant),
+    db: AsyncSession = Depends(get_db),
+) -> MergePreview:
+    """ELI-79: what merging this company into `target_id` would move.
+    Writes nothing."""
+    try:
+        found = await merge.preview(db, tenant_id=tenant_id, source_id=company_id, target_id=target_id)
+    except merge.SameCompany as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "company not found") from exc
+    return MergePreview(**found)
+
+
+@router.post("/{company_id}/merge-into/{target_id}", response_model=CompanyPage)
+async def merge_company(
+    company_id: uuid.UUID,
+    target_id: uuid.UUID,
+    actor: Actor = Depends(get_current_actor),
+    db: AsyncSession = Depends(get_db),
+) -> CompanyPage:
+    """ELI-79 "Unternehmen zusammenführen": this company (a duplicate) goes
+    into `target_id` — managers, leads, mandates and Markt links move, empty
+    fields are filled, the duplicate is removed; one transaction, receipts on
+    both ids. Answers with the kept company's page."""
+    try:
+        await merge.merge(db, tenant_id=actor.tenant_id, source_id=company_id, target_id=target_id, actor=actor.name)
+    except merge.SameCompany as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "company not found") from exc
+    return await _page_or_404(db, actor.tenant_id, target_id)

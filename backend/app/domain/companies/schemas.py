@@ -65,6 +65,8 @@ class CompanyRead(CompanyBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    #: ELI-79: this workspace's "Personalberatung" correction (null = Markt's).
+    is_agency: bool | None = None
     tenant_id: uuid.UUID
     created_at: dt.datetime
     updated_at: dt.datetime
@@ -120,6 +122,15 @@ class CompanyMandate(BaseModel):
     location: str | None
 
 
+class CompanyAgency(BaseModel):
+    """ELI-79: Markt's "Personalberatung" flag and this workspace's correction."""
+
+    #: A linked Markt site's NAME marks a staffing firm (`staffing_name`).
+    markt: bool
+    #: True/false = this workspace's correction; null = follow Markt.
+    override: bool | None = None
+
+
 class CompanyCore(BaseModel):
     id: uuid.UUID
     name: str
@@ -139,6 +150,41 @@ class CompanyCore(BaseModel):
     #: Set by the system at creation, never edited; NULL = not known.
     created_by_user_id: str | None = None
     created_by_name: str | None = None
+    #: ELI-79: "Personalberatung" — Markt's name rule and this workspace's
+    #: correction of it.
+    agency: CompanyAgency | None = None
+
+
+class AgencyWrite(BaseModel):
+    """ELI-79: "Ist (k)eine Personalberatung"; null follows Markt again."""
+
+    is_agency: bool | None
+
+
+class MergeSide(BaseModel):
+    id: uuid.UUID
+    name: str
+    location: str | None
+
+
+class MergePreview(BaseModel):
+    """ELI-79: what "Zusammenführen" would move into the kept company."""
+
+    source: MergeSide
+    target: MergeSide
+    managers: int
+    leads: int
+    mandates: int
+    market_links: int
+    #: Notes and Wiedervorlagen travel with their person.
+    notes: int
+    follow_ups: int
+    #: Fields the kept company is missing and takes from the duplicate.
+    fills: list[str]
+    #: The duplicate's Lead/Kunde decision becomes the kept company's.
+    status_carried: bool
+    #: People held at both under the same name — never merged automatically.
+    same_names: list[str]
 
 
 class MarketJob(BaseModel):

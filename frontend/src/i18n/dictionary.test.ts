@@ -18,6 +18,7 @@ const SAME_IN_BOTH = new Set([
   'Leads',
   'Logo',
   'Leads ({n})',
+  'Leads: {n}',
   'Name *',
   'Website',
   'Name: {name}',

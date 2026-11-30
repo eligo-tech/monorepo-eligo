@@ -11,6 +11,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Briefcase, Building2, Mail, MapPin, Newspaper, Phone, Plus, Search, UserCheck, UserRound, Users } from 'lucide-react'
 import { api } from '@/api/client'
 import { FrameworkContractLine } from './FrameworkContractLine'
+import { AgencyLine, MergeCompany } from './CompanyMerge'
 import type { CompanyOverviewRowDTO, CompanyPersonDTO, CompanyStatus, MarketSuggestionDTO } from '@/api/types'
 import { useAsync } from '@/hooks/useAsync'
 import { cn } from '@/lib/cn'
@@ -55,7 +56,12 @@ export function CompanyScreen({
 }) {
   const detail = companyId ? companyDetail(companyId) : null
   return detail ? (
-    <CompanyPage companyId={detail.id} startWithLead={detail.newLead} onBack={() => onSelect(null)} />
+    <CompanyPage
+      companyId={detail.id}
+      startWithLead={detail.newLead}
+      onBack={() => onSelect(null)}
+      onOpen={onSelect}
+    />
   ) : (
     <CompanyList onOpen={onSelect} />
   )
@@ -277,10 +283,13 @@ function CompanyPage({
   companyId,
   startWithLead = false,
   onBack,
+  onOpen,
 }: {
   companyId: string
   startWithLead?: boolean
   onBack: () => void
+  /** ELI-79: after a merge, the kept company opens. */
+  onOpen: (id: string) => void
 }) {
   const [bump, setBump] = useState(0)
   // ELI-78: "+ Lead" for THIS company — open at once when the Markt card sent us.
@@ -340,11 +349,19 @@ function CompanyPage({
               byName={data.company.framework_contract_by_name ?? null}
               onDone={() => setBump((b) => b + 1)}
             />
+            {/* ELI-79: Markt's name rule, correctable for this workspace. */}
+            <AgencyLine
+              companyId={data.company.id}
+              agency={data.company.agency}
+              onDone={() => setBump((b) => b + 1)}
+            />
             {data.switchboard && (
               <div className="mt-2">
                 <SwitchboardLine board={data.switchboard} />
               </div>
             )}
+            {/* ELI-79: a company held twice becomes one. */}
+            <MergeCompany companyId={data.company.id} companyName={data.company.name} onMerged={onOpen} />
           </header>
 
           <Panel className="p-4">

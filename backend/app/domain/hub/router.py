@@ -179,6 +179,7 @@ async def search_hub_employers(
             cursor=cursor,
             min_relevance=min_relevance,
             exclude_agencies=exclude_agencies,
+            tenant_id=tenant_id,
             sizes=size,
             employees=employees,
         )
@@ -194,6 +195,7 @@ async def search_hub_employers(
                 families=family,
                 min_relevance=min_relevance,
                 exclude_agencies=exclude_agencies,
+                tenant_id=tenant_id,
                 sizes=size,
                 employees=employees,
             )
@@ -211,6 +213,7 @@ async def search_hub_employers(
                 families=family,
                 min_relevance=min_relevance,
                 exclude_agencies=exclude_agencies,
+                tenant_id=tenant_id,
                 sizes=size,
                 employees_unknown=True,
             )

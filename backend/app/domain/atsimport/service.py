@@ -95,6 +95,20 @@ async def _by_external_id(
     return {row.external_id: row for row in rows}
 
 
+async def _merged_by_external_id(
+    session: AsyncSession, *, tenant_id: uuid.UUID, source: str
+) -> dict[str, Company]:
+    """ELI-79: this source's ids of companies merged into another, mapped to
+    the company they went into (`companies.merged_identities`)."""
+    out: dict[str, Company] = {}
+    rows = await session.scalars(select(Company).where(Company.tenant_id == tenant_id))
+    for row in rows:
+        for old in row.merged_identities or []:
+            if old.get("source") == source and old.get("external_id"):
+                out.setdefault(old["external_id"], row)
+    return out
+
+
 async def import_export(
     session: AsyncSession,
     *,
@@ -141,9 +155,17 @@ async def _import_export(
     existing_companies = await _by_external_id(
         session, Company, tenant_id=tenant_id, source_column="source", source=source
     )
+    # ELI-79: a company merged into another answers as the one it went into —
+    # by this source's id for it — and keeps the name a person chose for it.
+    merged_into = await _merged_by_external_id(session, tenant_id=tenant_id, source=source)
+    for external_id, row in merged_into.items():
+        existing_companies.setdefault(external_id, row)
     company_by_external: dict[str, Company] = dict(existing_companies)  # type: ignore[arg-type]
     for record in companies:
         row = existing_companies.get(record.external_id)
+        if row is not None and record.external_id in merged_into and row is merged_into[record.external_id]:
+            company_by_external[record.external_id] = row
+            continue
         if row is None:
             row = Company(
                 tenant_id=tenant_id,

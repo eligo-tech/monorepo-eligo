@@ -395,7 +395,17 @@ async def employer_names(session: AsyncSession, tenant_id: uuid.UUID, company_id
 
     if company_id is None:
         return []
-    own = await session.scalar(select(Company.name).where(Company.tenant_id == tenant_id, Company.id == company_id))
+    row = (
+        await session.execute(
+            select(Company.name, Company.merged_identities).where(
+                Company.tenant_id == tenant_id, Company.id == company_id
+            )
+        )
+    ).first()
+    own = row.name if row else None
+    # ELI-79: a company merged into this one is still this employer — a
+    # person erased under its old name must stay held back here.
+    merged = [m.get("name") for m in ((row.merged_identities if row else None) or [])]
     linked = (
         await session.scalars(
             select(HubCompany.name)
@@ -403,7 +413,7 @@ async def employer_names(session: AsyncSession, tenant_id: uuid.UUID, company_id
             .where(HubCompanyLink.tenant_id == tenant_id, HubCompanyLink.company_id == company_id)
         )
     ).all()
-    return [n for n in (own, *linked) if n]
+    return list(dict.fromkeys(n for n in (own, *linked, *merged) if n))
 
 
 class PersonGuard:

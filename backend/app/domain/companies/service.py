@@ -60,7 +60,9 @@ async def find_existing(
     session: AsyncSession, *, tenant_id: uuid.UUID, name: str, location: str | None
 ) -> Company | None:
     """The workspace's company of the same normalized name — in the same town
-    when a town is given (a same-name firm elsewhere is another company)."""
+    when a town is given (a same-name firm elsewhere is another company).
+    ELI-79: a company merged into another is found as the one it was merged
+    into, by its old name and town."""
     from app.domain.companies.market import town_key
 
     key, town = _name_key(name), town_key(location)
@@ -74,6 +76,12 @@ async def find_existing(
             continue
         if town is None or town_key(row.location) == town:
             return row
+    for row in rows:
+        for old in row.merged_identities or []:
+            if old.get("name") and _name_key(old["name"]) == key and (
+                town is None or town_key(old.get("location")) == town
+            ):
+                return row
     return None
 
 
@@ -370,6 +378,7 @@ def _aware(value):
 async def company_page(session: AsyncSession, *, tenant_id: uuid.UUID, company_id: uuid.UUID) -> dict | None:
     """One company: its managers and leads (each with the last contact), its
     mandates, and the switchboard from its Impressum (ELI-30) if verified."""
+    from app.domain.companies import agency
     from app.domain.hub.call_list import company_switchboards
     from app.domain.jobs.models import Job
     from app.domain.managers.models import Manager, ManagerInteraction
@@ -436,6 +445,12 @@ async def company_page(session: AsyncSession, *, tenant_id: uuid.UUID, company_i
             "framework_contract_by_name": company.framework_contract_by_name,
             "created_by_user_id": company.created_by_user_id,
             "created_by_name": company.created_by_name,
+            # ELI-79: Markt's "Personalberatung" (any linked site's name)
+            # and this workspace's correction (NULL = follow Markt).
+            "agency": {
+                "markt": await agency.markt_flag(session, tenant_id, company_id),
+                "override": company.is_agency,
+            },
         },
         "managers": [person(m, at) for m, at in people if m.stage != "bus_dev"],
         "leads": [person(m, at) for m, at in people if m.stage == "bus_dev"],
