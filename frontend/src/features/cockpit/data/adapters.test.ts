@@ -27,7 +27,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { setLang } from '@/i18n'
 import type { ProcessJobDTO, ProcessStepDTO } from '@/api/types'
 
-import { processCardsFromSteps, stepLabel } from './adapters'
+import { processCardsFromSteps, processStatus, stepLabel } from './adapters'
 import { PROCESS_STEPS } from './mock'
 
 const step = (step_key: string, label: string): ProcessStepDTO => ({
@@ -116,7 +116,7 @@ describe('processCardsFromSteps — step labels', () => {
   describe('on the withdrawn note, not just the stepper', () => {
     beforeEach(() => setLang('en'))
 
-    // The first fix touched the steps and missed `statusNote`, so a
+    // The first fix touched the steps and missed the status note, so a
     // withdrawn process still read "Withdrawn · Feedback Kunde" while the
     // stepper beside it read "Feedback". One rule, two call sites, one of
     // them updated — which is why `stepLabel` is now a function.
@@ -125,7 +125,7 @@ describe('processCardsFromSteps — step labels', () => {
         [{ ...step(key, label), outcome: 'out' }],
         [key],
       )
-      return processCardsFromSteps(dto, [])[0].statusNote
+      return processStatus(processCardsFromSteps(dto, [])[0])
     }
 
     it('translates a canonical step in the note', () => {

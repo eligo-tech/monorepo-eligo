@@ -260,7 +260,6 @@ export const MOCK_COCKPIT: CockpitData = {
       pacePro: 'demo',
       progress: demo(92),
       fee: demo(41000, t('Demo-Fee — kein Honorarmodell im Backend')),
-      statusNote: t('Mündl. Zusage · Vertrag ausstehend'),
       steps: buildSteps(7, 'current', {
         vorgestellt: '27.06',
         interview: '15.07 · 10:00',

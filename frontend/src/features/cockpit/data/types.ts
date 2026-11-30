@@ -221,8 +221,6 @@ export interface ProcessCard {
   /** ELI-64: the Honorar (€) entered on the Vertrag step, when the card is
    *  one process in the record. Umsatz in Tracking adds these up. */
   feeEur?: number | null
-  /** Status pill next to the title, e.g. "Mündl. Zusage · Vertrag ausstehend". */
-  statusNote?: string
   steps: ProcessStep[]
   /** True when the card is one process in the record, so its steps can be
    *  edited. Demo cards and the coarse board join are read-only: there is no
