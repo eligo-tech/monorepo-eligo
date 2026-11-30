@@ -13,6 +13,7 @@ import uuid
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domain.candidates.archive import live
 from app.domain.candidates.models import Candidate
 from app.domain.companies.models import Company
 from app.domain.jobs.models import Job
@@ -47,7 +48,8 @@ async def search(session: AsyncSession, *, tenant_id: uuid.UUID, q: str | None, 
     candidates = (
         await session.execute(
             select(Candidate.id, Candidate.full_name, Candidate.current_title, Candidate.current_company, Candidate.city)
-            .where(Candidate.tenant_id == tenant_id, _like(Candidate.full_name, pattern))
+            # ELI-72: a deleted (archived) candidate is not found.
+            .where(Candidate.tenant_id == tenant_id, live(), _like(Candidate.full_name, pattern))
             .order_by(Candidate.full_name)
             .limit(limit)
         )

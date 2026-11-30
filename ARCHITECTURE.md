@@ -174,11 +174,11 @@ apart at the schema level.
 |---|---|---|
 | **Art. 5(1)(b)** purpose limitation | each source adapter records why it exists and what it may be used for | ⚠ adapters have docstrings, no machine-readable purpose |
 | **Art. 5(1)(c)** minimisation | corpus holds persons only as a public source published them (RULE 2); raw payloads pruned | ⚠ `hub_job_postings.raw` retains full source records indefinitely |
-| **Art. 5(1)(e)** storage limitation | postings deactivate + expire; observations have a retention window | ⚠ partial — ads the source took down are closed and their payload (ad text, raw copy, partner page) deleted by the nightly liveness job (`hub/liveness.py`, only on the source's own not-found for that ad, after a live control); open ads keep `raw` indefinitely and observations have no window yet. `agent_proposals` erases its free text and the candidate's name on every decision, and a nightly job (`POST /proposals/maintenance/expire`) does the same for proposals older than 7 days in every workspace |
+| **Art. 5(1)(e)** storage limitation | postings deactivate + expire; observations have a retention window | ⚠ partial — ads the source took down are closed and their payload (ad text, raw copy, partner page) deleted by the nightly liveness job (`hub/liveness.py`, only on the source's own not-found for that ad, after a live control); open ads keep `raw` indefinitely and observations have no window yet. `agent_proposals` erases its free text and the candidate's name on every decision, and a nightly job (`POST /proposals/maintenance/expire`) does the same for proposals older than 7 days in every workspace. A deleted candidate ("Kandidat löschen", ELI-72: archived, gone from every read at once) is erased by the daily `candidate-retention.yml` job 180 days later through the Art. 17 erasure — **only while `ELIGO_SUPPRESSION_KEY` is set**; without it the job fails red and erases nobody. Candidates nobody deleted have no retention window yet |
 | **Art. 6(1)(f)** lawful basis | documented Legitimate Interest Assessment per source | ❌ not written |
 | **Art. 14** third-party collection notice | any *person* ingested from a public source flags an Art. 14 duty | ✅ `agents/enrichment.py`; must extend to `managers` |
 | **Art. 15/16** access & rectification | provenance per field, so we can say where a value came from | ✅ `EnrichmentRecord`, `hub_observations`, `resolution_basis` |
-| **Art. 17/21** erasure & objection | **a suppression list, not a delete** — see below | ⚠ corpus: `hub_suppressions` by company and person name, no VAT/register/domain keys yet. Workspace: erasure of a candidate or contact with suppression, receipt blackout and request log (`domain/erasure/`, 0050) — no UI yet, backups not covered |
+| **Art. 17/21** erasure & objection | **a suppression list, not a delete** — see below | ⚠ corpus: `hub_suppressions` by company and person name, no VAT/register/domain keys yet. Workspace: erasure of a candidate or contact with suppression, receipt blackout and request log (`domain/erasure/`, 0050), from the candidate's and the contact's page (a candidate's "Löschen" with the Art. 17 box ticked); a candidate deleted without it is erased by the same service after 180 days (ELI-72) — backups not covered |
 | **Art. 22** human oversight of decisions | hard filters deterministic; LLM only ranks | ✅ `matching/service.py` |
 | **Art. 28** processors | inventory of sub-processors + DPAs (Railway, Supabase, Vercel, OpenAI, Brave Search — receives workspace company names + town from the ELI-39 website finder when `ELIGO_SEARCH_API_KEY` is set) | ❌ not written |
 | **Art. 30** records of processing | source inventory: what we fetch, how often, on what basis | ⚠ `hub_observations` is the evidence; no RoPA document |
@@ -246,6 +246,19 @@ workspace is the controller and decides; an admin carries it out.
   fingerprint and nothing stops them coming back** (`counts.suppressions_written
   == 0`; the UI must say so).
 - **log** — `erasure_requests`: when asked, when done, by whom, how much.
+- **retention** (ELI-72, migration 0089) — "Kandidat löschen" archives
+  (`candidates.archived_at`; every list, search, match, process view and
+  the MCP tools leave the person out at once, a read by id is 404, imports
+  skip them) and `POST /candidates/maintenance/purge-archived` — an
+  operator endpoint, machine token only, run daily by
+  `.github/workflows/candidate-retention.yml` — erases every candidate
+  archived more than 180 days ago in every workspace with
+  `erasure.erase_candidate` (reason `retention`, fingerprints written).
+  It **requires `ELIGO_SUPPRESSION_KEY`**: unset, it erases nobody; the
+  workflow warns while nothing is due within 30 days, then answers 503 and
+  fails. Until the key is set in production the
+  dialog's "spätestens nach 6 Monaten" holds only if it is set within 180
+  days of the first archive.
 
 Not covered, by design or not yet: copies outside the database (Supabase
 backups for their retention period, exports already downloaded, the person

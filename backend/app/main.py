@@ -20,6 +20,7 @@ from app.core.body_limit import BodySizeLimit
 from app.core.database import assert_runtime_rls_enforced, create_all
 from app.core.logging import configure_logging, get_logger
 from app.core.observability import configure_error_reporting
+from app.domain.candidates import archive as _archive
 from app.domain.erasure import service as _erasure
 from app.mcp import server as mcp_server
 
@@ -92,6 +93,21 @@ async def _suppressed(_: Request, exc: _erasure.Suppressed) -> JSONResponse:
             "requested_on": exc.requested_on.isoformat(),
             "message": "Diese Person hat die Löschung ihrer Daten verlangt. Nur anlegen, "
                        "wenn sie sich seitdem selbst wieder gemeldet hat.",
+        }},
+    )
+
+
+@app.exception_handler(_archive.Archived)
+async def _archived(_: Request, exc: _archive.Archived) -> JSONResponse:
+    # ELI-72: the person was deleted and waits for the 180-day erasure. The
+    # date only — never the address the caller typed.
+    return JSONResponse(
+        status_code=409,
+        content={"detail": {
+            "code": "archived",
+            "archived_on": exc.archived_at.date().isoformat(),
+            "message": "Diese Person wurde gelöscht und wird endgültig entfernt. "
+                       "Sie kann nicht erneut angelegt werden.",
         }},
     )
 

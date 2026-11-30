@@ -378,6 +378,33 @@ These are enforced in code. Do not route around them.
   contact and writes `tenant_suppressions` (HMAC under `ELIGO_SUPPRESSION_KEY`).
   **Every new path that creates a candidate or a manager must call
   `erasure.guard_readd` (by hand) or `erasure.import_guard` (bulk).**
+- **"Kandidat löschen"** (ELI-72, `candidates/archive.py`, migration 0089):
+  to the user it IS deleting. `POST /candidates/{id}/archive` (admins only,
+  ELI-27) sets `candidates.archived_at` + `archived_by_*` through
+  `verify_and_commit` (receipts name field and ids, never a name); a second
+  archive keeps the first date. From then on the person is gone from every
+  read: `get_candidate` → None/404, and every list filters on `archive.live()`
+  (candidates) or `archive.not_archived(col, tenant)` (rows pointing at one:
+  processes, follow-ups, notes, proposals) — list, count, competing
+  employers, `/search`, matching (never matched), `/pipeline/*`,
+  Wiedervorlagen, mandate feedback, the manager's notes, proposals, reporting
+  pool count, cover sheet, notices, interviews, the MCP actions.
+  **A new read of candidates must filter too** — add it to `PATHS` in
+  `tests/test_candidate_archive_hidden.py`. Imports never revive one: the ATS
+  import skips an archived source id or address (`candidates_archived` in the
+  summary), the file import plans it as a skip ("gelöscht"), and creating
+  the address again by hand or from a CV answers 409 `{code: "archived"}`.
+  `POST /candidates/{id}/restore` (admins, API only, no UI) undoes a mistake.
+  **Retention, enforced by code:** the daily `candidate-retention.yml` calls
+  the operator endpoint `POST /candidates/maintenance/purge-archived`
+  (`ELIGO_INGEST_TOKEN` only), which erases, workspace by workspace under RLS,
+  every candidate archived > 180 days ago through `erasure.erase_candidate`
+  (reason `retention`, fingerprints as usual). **It needs
+  `ELIGO_SUPPRESSION_KEY`**: without it it erases nobody — green with a
+  warning (`key_missing`) while nothing is due within 30 days, then 503 and a
+  red run. Set the key within 180 days of the first archive or the promise in
+  the dialog is broken. The "sofort endgültig (Art. 17)" checkbox
+  in the same dialog is the existing erasure, unchanged.
 - **"Nicht mehr kontaktieren"** (ELI-32, `erasure/do_not_contact.py`):
   `do_not_contact_at` + a reason CODE on `managers`/`candidates`, set by a
   note saved with `do_not_contact: true` (same transaction, one receipt naming

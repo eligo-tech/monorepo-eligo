@@ -915,6 +915,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+  /** ELI-72 "Löschen": gone from Eligo now, erased by the daily job after
+   *  180 days. Admins only. */
+  archiveCandidate: (id: string) =>
+    request<CandidateDTO>(`/candidates/${id}/archive`, { method: 'POST' }),
   eraseManager: (id: string, body: EraseBody) =>
     request<ErasureRequestDTO>(`/erasure/managers/${id}`, {
       method: 'POST',

@@ -75,6 +75,9 @@ class ImportSummary:
     #: 17/21). Counted, never named — naming them would undo the erasure.
     managers_suppressed: int = 0
     candidates_suppressed: int = 0
+    #: ELI-72: people the source still has whom this workspace deleted
+    #: (archived, erased after 180 days). Skipped and counted, never named.
+    candidates_archived: int = 0
 
     def as_dict(self) -> dict[str, int]:
         return dataclasses.asdict(self)
@@ -373,8 +376,28 @@ async def _import_export(
     existing_candidates = await _by_external_id(
         session, Candidate, tenant_id=tenant_id, source_column="external_source", source=source
     )
+    # ELI-72: the addresses of deleted (archived) candidates, so a new source
+    # id for the same person does not create them a second time either.
+    archived_emails = {
+        e.strip().lower()
+        for e in (await session.scalars(
+            select(Candidate.email).where(
+                Candidate.tenant_id == tenant_id, Candidate.archived_at.is_not(None),
+                Candidate.email.is_not(None),
+            )
+        )).all()
+        if e and e.strip()
+    }
     for record in candidates or []:
         row = existing_candidates.get(record.external_id)
+        if (row is not None and row.archived_at is not None) or (
+            row is None and record.email and record.email.strip().lower() in archived_emails
+        ):
+            # ELI-72: deleted ("Kandidat löschen") and waiting for the
+            # 180-day erasure. The source still has them; an import must
+            # neither revive nor update them — and the clock keeps running.
+            summary.candidates_archived += 1
+            continue
         if row is None and guard.blocks(
             source=source, external_id=record.external_id, email=record.email
         ):

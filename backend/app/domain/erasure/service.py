@@ -43,7 +43,10 @@ from app.domain.proposals.models import AgentProposal
 from app.domain.verification import service as verification
 from app.domain.verification.models import BLACKOUT_SUMMARY, EnrichmentRecord, Receipt
 
-REASONS = ("erasure", "objection")
+#: "retention" (ELI-72): the daily job erasing a candidate archived ("Kandidat
+#: löschen") more than 180 days ago — not a request by the person, so the API
+#: schema (`EraseRequest.reason`) never accepts it.
+REASONS = ("erasure", "objection", "retention")
 
 
 class NotConfigured(RuntimeError):

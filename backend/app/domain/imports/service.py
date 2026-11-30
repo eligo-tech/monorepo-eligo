@@ -196,6 +196,11 @@ async def plan(
         rows = rows[:MAX_ROWS]
 
     existing = await _existing_index(session, tenant_id=tenant_id, spec=spec)
+    archived: set[uuid.UUID] = set()
+    if spec is SPECS["candidates"]:
+        from app.domain.candidates.archive import archived_ids
+
+        archived = set((await session.scalars(archived_ids(tenant_id))).all())
     seen_in_file: dict[tuple[str, str], int] = {}
 
     for index, raw in enumerate(rows, start=2):  # line 1 is the header
@@ -228,6 +233,13 @@ async def plan(
             seen_in_file[key] = index
 
         match = existing.get(key) if key else None
+        if match is not None and match in archived:
+            # ELI-72: deleted ("Kandidat löschen") and waiting for the
+            # 180-day erasure — a file neither revives nor updates them.
+            result.rows.append(
+                RowPlan(line=index, action="skip", values=values, reason="gelöscht")
+            )
+            continue
         result.rows.append(
             RowPlan(
                 line=index,

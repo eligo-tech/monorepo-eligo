@@ -130,7 +130,8 @@ export type ErasureConfirmation = 'sent' | 'failed' | 'not_configured' | 'no_ema
 export interface ErasureRequestDTO {
   id: string
   subject_type: 'candidate' | 'manager'
-  reason: 'erasure' | 'objection'
+  /** ELI-72: 'retention' — the daily job, 180 days after a candidate's "Löschen". */
+  reason: 'erasure' | 'objection' | 'retention'
   requested_on: string
   created_at: string
   executed_by_name: string | null

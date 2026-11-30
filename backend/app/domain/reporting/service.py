@@ -12,6 +12,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domain.candidates.archive import live
 from app.domain.candidates.models import Candidate
 from app.domain.common.enums import (
     LIVE_JOB_STATUSES,
@@ -141,7 +142,8 @@ def _aware(value: dt.datetime) -> dt.datetime:
 
 async def summary(session: AsyncSession, *, tenant_id: uuid.UUID) -> ReportingSummary:
     total_candidates = await _scalar(
-        session, select(func.count()).select_from(Candidate).where(Candidate.tenant_id == tenant_id)
+        # ELI-72: the pool is the live one — a deleted candidate is not counted.
+        session, select(func.count()).select_from(Candidate).where(Candidate.tenant_id == tenant_id, live())
     )
     # Everything not finished, not only the ones still spelled "open":
     # a mandate somebody is actively working is the most open thing there is.
@@ -164,7 +166,7 @@ async def summary(session: AsyncSession, *, tenant_id: uuid.UUID) -> ReportingSu
     avg_verification = await _scalar(
         session,
         select(func.coalesce(func.avg(Candidate.verification_score), 0.0)).where(
-            Candidate.tenant_id == tenant_id
+            Candidate.tenant_id == tenant_id, live()
         ),
         as_float=True,
     )

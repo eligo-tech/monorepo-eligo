@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.domain.candidates.archive import live
 from app.domain.candidates.models import Candidate
 from app.domain.candidates.schemas import CandidateCreate, CandidateUpdate
 from app.domain.common.enums import ConfidenceSource, WorkPermitStatus, is_evidence
@@ -24,7 +25,7 @@ async def list_candidates(
 ) -> list[Candidate]:
     result = await session.execute(
         select(Candidate)
-        .where(Candidate.tenant_id == tenant_id)
+        .where(Candidate.tenant_id == tenant_id, live())
         .order_by(Candidate.full_name)
         .limit(limit)
     )
@@ -50,7 +51,7 @@ async def filter_candidates(
     """
     rows = (
         await session.execute(
-            select(Candidate).where(Candidate.tenant_id == tenant_id).order_by(Candidate.full_name)
+            select(Candidate).where(Candidate.tenant_id == tenant_id, live()).order_by(Candidate.full_name)
         )
     ).scalars()
     want_skill = skill.strip().lower() if skill else None
@@ -74,7 +75,7 @@ async def count_candidates(session: AsyncSession, *, tenant_id: uuid.UUID) -> in
         await session.scalar(
             select(func.count())
             .select_from(Candidate)
-            .where(Candidate.tenant_id == tenant_id)
+            .where(Candidate.tenant_id == tenant_id, live())
         )
         or 0
     )
@@ -83,10 +84,14 @@ async def count_candidates(session: AsyncSession, *, tenant_id: uuid.UUID) -> in
 async def get_candidate(
     session: AsyncSession, *, tenant_id: uuid.UUID, candidate_id: uuid.UUID
 ) -> Candidate | None:
+    """One live candidate. An archived one ("Kandidat löschen", ELI-72) is
+    deleted to everyone who asks, so it answers None → 404 like a missing
+    one; only `archive.py` and the erasure read it."""
     result = await session.execute(
         select(Candidate).where(
             Candidate.tenant_id == tenant_id,
             Candidate.id == candidate_id,
+            live(),
         )
     )
     return result.scalar_one_or_none()
@@ -112,6 +117,13 @@ async def create_candidate(
     await erasure.guard_readd(
         session, tenant_id=tenant_id, email=data.email, override=data.override_suppression
     )
+    # ELI-72: nor is someone deleted ("Kandidat löschen") and still waiting
+    # for the 180-day erasure — a second record would outlive the first.
+    from app.domain.candidates import archive
+
+    gone = await archive.archived_by_email(session, tenant_id=tenant_id, email=data.email)
+    if gone is not None:
+        raise archive.Archived(gone.archived_at)
     values = data.model_dump(exclude_none=True)
     values.pop("tenant_id", None)
     # The schema carries a few fields the row does not; dropping them here
@@ -448,7 +460,7 @@ async def competing_employers(
     rows = (
         await session.execute(
             select(Candidate)
-            .where(Candidate.tenant_id == tenant_id)
+            .where(Candidate.tenant_id == tenant_id, live())
             .order_by(Candidate.updated_at.desc())
         )
     ).scalars()

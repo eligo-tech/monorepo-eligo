@@ -1,0 +1,63 @@
+# "Kandidat löschen" keeps its promise (ELI-72) — daily.
+#
+# Deleting a candidate archives them at once (gone from every list, search,
+# match and process view) and the dialog promises "spätestens nach 6 Monaten
+# endgültig gelöscht". This job is that promise: every candidate archived more
+# than 180 days ago, in every workspace, is erased through the Art. 17 erasure
+# (`erasure.erase_candidate` — rows deleted, receipts blacked out, request
+# logged with reason "retention", suppression fingerprint written so the next
+# import does not bring them back).
+#
+# It FAILS, never skips: without ELIGO_SUPPRESSION_KEY on the backend the
+# endpoint answers 503 and erases nobody, and this run goes red. The key must
+# be set within 180 days of the first archive or the promise is broken.
+#
+# Machine-triggered only (ARCHITECTURE.md RULE 1): the endpoint accepts
+# ELIGO_INGEST_TOKEN and refuses a user session
+# (`backend/tests/test_operator_endpoints.py`).
+name: Candidates · retention
+
+on:
+  schedule:
+    # After the workspace imports (05:40), so an import never races an erasure.
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: candidate-retention
+  cancel-in-progress: false
+
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install httpx
+        run: pip install --no-cache-dir "httpx>=0.27"
+
+      - name: Erase candidates archived more than 180 days ago
+        env:
+          ELIGO_API_BASE: ${{ vars.ELIGO_API_BASE }}
+          ELIGO_INGEST_TOKEN: ${{ secrets.ELIGO_INGEST_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os, sys, httpx
+          r = httpx.post(
+              os.environ["ELIGO_API_BASE"].rstrip("/") + "/candidates/maintenance/purge-archived",
+              headers={"Authorization": "Bearer " + os.environ["ELIGO_INGEST_TOKEN"]},
+              timeout=600,
+          )
+          print(r.status_code, r.text)
+          if r.status_code == 503:
+              print("::error::Erasure is not configured on the backend (ELIGO_SUPPRESSION_KEY) and an "
+                    "archived candidate is due within 30 days. Nothing was erased — set the key now, or the "
+                    "180-day promise of 'Kandidat löschen' is broken.")
+          elif r.is_success and r.json().get("key_missing"):
+              print("::warning::ELIGO_SUPPRESSION_KEY is not set on the backend. Nothing is due yet; "
+                    "this run turns red 30 days before the first archived candidate must be erased.")
+          sys.exit(0 if r.is_success else 1)
+          PY

@@ -12,7 +12,7 @@
 
 import { t } from '@/i18n'
 
-import { suppressedOn } from './erasureView'
+import { refusal, suppressedOn } from './erasureView'
 
 type Ask = (requestedOn: string) => Promise<boolean>
 
@@ -39,10 +39,21 @@ export class ReaddDeclined extends Error {
   }
 }
 
+/** ELI-72: the person was deleted ("Kandidat löschen") and waits for the
+ *  180-day erasure. No dialog and no override — a second record would outlive
+ *  the first. A ReaddDeclined, so every screen shows its message as is. */
+export class ArchivedPerson extends ReaddDeclined {
+  constructor() {
+    super()
+    this.message = t('Nicht angelegt: Diese Person wurde gelöscht und wird endgültig entfernt.')
+  }
+}
+
 export async function withReaddConfirm<T>(run: (override: boolean) => Promise<T>): Promise<T> {
   try {
     return await run(false)
   } catch (e) {
+    if (refusal(e)?.code === 'archived') throw new ArchivedPerson()
     const on = suppressedOn(e)
     if (!on) throw e
     // No dialog mounted means nobody can answer — that is a "no", never a yes.

@@ -8,9 +8,10 @@ import datetime as dt
 import uuid
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domain.candidates.archive import archived_ids, not_archived
 from app.domain.candidates.models import Candidate
 from app.domain.companies.models import Company
 from app.domain.followups.dates import DateSuggestion, add_working_days, suggest_dates
@@ -95,7 +96,21 @@ async def list_follow_ups(
     limit: int = LIST_LIMIT,
 ) -> list[dict]:
     """Open ones soonest first (overdue on top); done ones newest first."""
-    stmt = _query(tenant_id)
+    # ELI-72: nothing to do about a deleted (archived) candidate — neither
+    # their own follow-ups nor the "Feedback Kunde zu <Kandidat>" one a
+    # presentation put on the client contact.
+    stmt = _query(tenant_id).where(
+        not_archived(FollowUp.candidate_id, tenant_id),
+        or_(
+            FollowUp.application_id.is_(None),
+            FollowUp.application_id.not_in(
+                select(Application.id).where(
+                    Application.tenant_id == tenant_id,
+                    Application.candidate_id.in_(archived_ids(tenant_id)),
+                )
+            ),
+        ),
+    )
     if status != "all":
         stmt = stmt.where(FollowUp.status == status)
     if manager_id is not None:
@@ -126,7 +141,8 @@ async def create(
         )
     else:
         owner = await session.scalar(
-            select(Candidate.id).where(Candidate.id == payload.candidate_id, Candidate.tenant_id == tenant_id)
+            select(Candidate.id).where(Candidate.id == payload.candidate_id, Candidate.tenant_id == tenant_id,
+                                       Candidate.archived_at.is_(None))
         )
     if owner is None:
         raise NotFound("person")

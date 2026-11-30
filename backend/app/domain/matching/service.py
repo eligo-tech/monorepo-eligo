@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.domain.candidates.archive import live
 from app.domain.candidates.models import Candidate
 from app.domain.common.enums import MatchStrength, ReceiptAction, WorkPermitStatus
 from app.domain.jobs.models import Job
@@ -274,7 +275,8 @@ async def match_job(
     candidates = (
         (
             await session.execute(
-                select(Candidate).where(Candidate.tenant_id == tenant_id)
+                # ELI-72: a deleted (archived) candidate is never matched.
+                select(Candidate).where(Candidate.tenant_id == tenant_id, live())
             )
         )
         .scalars()
@@ -338,7 +340,7 @@ async def match_pair(
     candidate = (
         await session.execute(
             select(Candidate).where(
-                Candidate.tenant_id == tenant_id, Candidate.id == candidate_id
+                Candidate.tenant_id == tenant_id, Candidate.id == candidate_id, live()
             )
         )
     ).scalar_one_or_none()

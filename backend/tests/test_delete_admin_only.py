@@ -45,6 +45,10 @@ DELETING_POSTS: set[tuple[str, str]] = {
     # ELI-79: a merge removes the duplicate company (its people, mandates and
     # links move first, but the row itself is deleted) — ELI-27 applies.
     ("POST", "/companies/{company_id}/merge-into/{target_id}"),
+    # ELI-72: "Kandidat löschen" archives now and erases within 6 months —
+    # to the user it is deleting, so ELI-27 applies; and its undo with it.
+    ("POST", "/candidates/{candidate_id}/archive"),
+    ("POST", "/candidates/{candidate_id}/restore"),
 }
 
 _ADMIN_GUARDS = {"require_admin", "require_admin_to_delete"}
