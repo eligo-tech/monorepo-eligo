@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 from typing import Literal
 
@@ -11,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth import Actor, get_current_actor, get_current_tenant
 from app.core.database import get_db
 from app.domain.common import creators
-from app.domain.managers import checklist, prefill, service
+from app.domain.managers import checklist, filters, prefill, service
 from app.domain.managers.models import Manager
 from app.domain.managers.schemas import (
     ManagerChecklist,
@@ -28,6 +29,10 @@ from app.domain.managers.schemas import (
 
 router = APIRouter(prefix="/managers", tags=["managers"])
 
+#: ELI-67: the choices of `area_group` and `land`, from their one definition.
+_AREA_GROUPS = tuple(filters.AREA_GROUPS)
+_LANDS = filters.LAND_CHOICES
+
 
 @router.get("", response_model=list[ManagerRead])
 async def list_managers(
@@ -38,6 +43,21 @@ async def list_managers(
     stage: Literal["bus_dev", "manager"] | None = Query(default=None, description="ELI-23: bus_dev | manager"),
     created_by: str | None = Query(
         default=None, max_length=80, description='ELI-69 "Angelegt von": an account id, or "me"'
+    ),
+    contacted: Literal["none", "with"] | None = Query(
+        default=None, description="ELI-67: none = never reached (no last contact) | with = reached at least once"
+    ),
+    no_contact_since: dt.date | None = Query(
+        default=None, description="ELI-67: no contact on or after this day (never-contacted included)"
+    ),
+    area: str | None = Query(
+        default=None, max_length=80, description="ELI-67 Bereich/Rolle: role title or department"
+    ),
+    area_group: Literal[_AREA_GROUPS] | None = Query(  # type: ignore[valid-type]
+        default=None, description="ELI-67: a Bereich chip — " + ", ".join(filters.AREA_GROUPS)
+    ),
+    land: Literal[_LANDS] | None = Query(  # type: ignore[valid-type]
+        default=None, description="ELI-67: a Bundesland (BY, NW, …) by PLZ, or AT / CH by country"
     ),
     tenant_id: uuid.UUID = Depends(get_current_tenant),
     actor: Actor = Depends(get_current_actor),
@@ -50,14 +70,22 @@ async def list_managers(
     every search into a search of the first N names. The count is of the
     tenant's contacts, unfiltered by `q` — "447 of 647 shown" is about the
     page, not about the query.
+
+    ELI-67: with `land`, `X-Land-Unknown-Count` says how many contacts under
+    the other filters have no PLZ to place them by (and so cannot match).
     """
-    rows = await service.list_managers(
-        db, tenant_id=tenant_id, company_id=company_id, q=q, limit=limit, stage=stage,
-        created_by=creators.resolve(created_by, actor.user_id),
+    narrowing = dict(
+        company_id=company_id, q=q, stage=stage, created_by=creators.resolve(created_by, actor.user_id),
+        contacted=contacted, no_contact_since=no_contact_since, area=area, area_group=area_group,
     )
+    rows = await service.list_managers(db, tenant_id=tenant_id, limit=limit, land=land, **narrowing)
     response.headers["X-Total-Count"] = str(
         await service.count_managers(db, tenant_id=tenant_id, company_id=company_id, stage=stage)
     )
+    if land:
+        response.headers["X-Land-Unknown-Count"] = str(
+            await service.count_land_unknown(db, tenant_id=tenant_id, **narrowing)
+        )
     return [ManagerRead.model_validate(r) for r in rows]
 
 

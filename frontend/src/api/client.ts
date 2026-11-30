@@ -402,12 +402,15 @@ export const api = {
   managersPage: async (
     limit = 1000,
     createdBy = '',
-  ): Promise<{ items: ManagerDTO[]; total: number }> => {
+    filters: URLSearchParams = new URLSearchParams(),
+  ): Promise<{ items: ManagerDTO[]; total: number; landUnknown: number | null }> => {
     // ELI-23: the Manager screen lists vetted managers; bus-dev contacts from
     // Markt have their own list until they are moved over.
     // ELI-69: `createdBy` — an account id or "me" ("Angelegt von").
+    // ELI-67: `filters` — Kontakt / Bereich / Bundesland (`managerFilterParams`).
     const by = createdBy ? `&created_by=${encodeURIComponent(createdBy)}` : ''
-    const res = await fetch(`${BASE}/managers?limit=${limit}&stage=manager${by}`, {
+    const more = filters.toString() ? `&${filters.toString()}` : ''
+    const res = await fetch(`${BASE}/managers?limit=${limit}&stage=manager${by}${more}`, {
       headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
     })
     if (!res.ok) {
@@ -415,7 +418,13 @@ export const api = {
     }
     const items = (await res.json()) as ManagerDTO[]
     const header = Number(res.headers.get('X-Total-Count'))
-    return { items, total: Number.isFinite(header) && header > 0 ? header : items.length }
+    // ELI-67: sent only with a Land filter — contacts it could not place.
+    const unknown = res.headers.get('X-Land-Unknown-Count')
+    return {
+      items,
+      total: Number.isFinite(header) && header > 0 ? header : items.length,
+      landUnknown: unknown === null || !Number.isFinite(Number(unknown)) ? null : Number(unknown),
+    }
   },
 
   managers: (params?: { q?: string; companyId?: string; limit?: number }) => {

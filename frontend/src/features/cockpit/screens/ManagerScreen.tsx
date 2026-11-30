@@ -18,7 +18,7 @@ import { locale } from '@/i18n/format'
 
 import { t } from '@/i18n'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Building2,
   Check,
@@ -39,6 +39,13 @@ import { ManagerProfile } from './ManagerProfile'
 import { FIELD } from '../ui/forms'
 import { CreatedByChip, CreatedByFilter } from '../ui/createdBy'
 import { useCreators } from '../data/useCreators'
+import {
+  EMPTY_MANAGER_FILTERS,
+  ManagerFilterBar,
+  activeFilterCount,
+  managerFilterParams,
+  type ManagerFilters,
+} from './ManagerFilters'
 
 const dateDe = (iso: string | null) =>
   iso
@@ -186,7 +193,20 @@ export function ManagerScreen({
   // ELI-69: "Angelegt von" — filtered by the server, the pool reloads.
   const [createdBy, setCreatedBy] = useState('')
   const creators = useCreators('managers')
-  const managers = useAsync(() => api.managersPage(1000, createdBy), [reloadKey, createdBy])
+  // ELI-67: Kontakt · Bereich · Bundesland — applied by the server. The
+  // free text waits for a pause in typing before it asks again.
+  const [filters, setFilters] = useState<ManagerFilters>(EMPTY_MANAGER_FILTERS)
+  const [areaTyped, setAreaTyped] = useState('')
+  useEffect(() => {
+    const id = setTimeout(() => setAreaTyped(filters.area), 300)
+    return () => clearTimeout(id)
+  }, [filters.area])
+  const filterQuery = managerFilterParams({ ...filters, area: areaTyped }).toString()
+  const filtered = activeFilterCount(filters) > 0
+  const managers = useAsync(
+    () => api.managersPage(1000, createdBy, new URLSearchParams(filterQuery)),
+    [reloadKey, createdBy, filterQuery],
+  )
   const companies = useAsync<CompanyDTO[]>(() => api.companies(), [])
   const art14 = useAsync<ManagerDTO[]>(() => api.managersOwingArt14(), [])
 
@@ -208,7 +228,7 @@ export function ManagerScreen({
   const setSelected = (m: ManagerDTO | null) => (onSelect ? onSelect(m?.id ?? null) : setPicked(m))
   const poolTotal = managers.data?.total ?? all.length
   // The header counts the whole pool; a filtered list is not a truncated one.
-  const truncated = !createdBy && poolTotal > all.length
+  const truncated = !createdBy && !filtered && poolTotal > all.length
 
   const term = query.trim()
   // Scored and ranked, like Jobs and Kandidaten: "CTO Bergfreunde" finds the
@@ -263,9 +283,11 @@ export function ManagerScreen({
               ? t('lädt…')
               : term
                 ? t('{shown} von {total} · nach Relevanz', { shown: de(rows.length), total: de(all.length) })
-                : `${t('{n} Kontakte', { n: de(all.length) })}${
-                    truncated ? ` ${t('von {n} geladen', { n: de(poolTotal) })}` : ''
-                  }`
+                : filtered
+                  ? t('{n} von {total} Kontakten · gefiltert', { n: de(all.length), total: de(poolTotal) })
+                  : `${t('{n} Kontakte', { n: de(all.length) })}${
+                      truncated ? ` ${t('von {n} geladen', { n: de(poolTotal) })}` : ''
+                    }`
           }
         />
 
@@ -296,6 +318,13 @@ export function ManagerScreen({
               </span>
             )}
           </div>
+          <div className="mt-4 border-t border-cockpit-line/40 pt-4">
+            <ManagerFilterBar
+              value={filters}
+              onChange={setFilters}
+              landUnknown={managers.data?.landUnknown ?? null}
+            />
+          </div>
         </Panel>
 
         {managers.error && (
@@ -320,7 +349,7 @@ export function ManagerScreen({
                     {t('Suche zurücksetzen')}
                   </button>
                 </>
-              ) : createdBy ? (
+              ) : createdBy || filtered ? (
                 t('Keine Kontakte für diese Auswahl.')
               ) : (
                 t('Noch keine Ansprechpartner. Übernehmen Sie ein Unternehmen aus dem Markt oder importieren Sie Ihr bestehendes System.')
