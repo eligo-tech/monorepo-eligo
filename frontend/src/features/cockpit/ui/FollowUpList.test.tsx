@@ -143,6 +143,14 @@ describe('FollowUpRows', () => {
     )
     expect(html).not.toContain('href="#managers/m1"')
   })
+
+  it('marks the one the process made when a candidate was presented (ELI-82)', () => {
+    const made = row({ id: 'p', origin: 'process', text: 'Feedback Kunde zu Erika Muster einholen (Data)' })
+    const html = renderToStaticMarkup(
+      <FollowUpRows rows={[made, rows[0]]} today="2026-11-17" onDone={noop} onCalendar={noop} />,
+    )
+    expect(html.split(t('aus Prozess')).length - 1).toBe(1)
+  })
 })
 
 // ELI-63: "20.11.2026 10:00Doris Böhner" — the time ran into the name.

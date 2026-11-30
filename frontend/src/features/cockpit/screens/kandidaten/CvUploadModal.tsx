@@ -18,7 +18,44 @@ import { NEW_CANDIDATE_WORK_PERMIT, WORK_PERMITS } from './workPermit'
 
 interface Props {
   onClose: () => void
-  onCreated: () => void
+  /** The new candidate's id (null when the server named none). */
+  onCreated: (candidateId: string | null) => void
+  /** ELI-82: uploaded on a mandate — the new candidate is assigned to it. */
+  jobId?: string
+}
+
+/** What saving did: the candidate it created and, on a mandate, whether the
+ *  assignment landed. `assigned` is null when there was nothing to assign. */
+export interface CvSaveOutcome {
+  candidateId: string | null
+  assigned: boolean | null
+}
+
+/**
+ * Save the candidate, then — when uploaded on a mandate — assign them to it.
+ *
+ * Two writes, so two failures. A failed save throws (nothing was created).
+ * A failed assignment does NOT throw: the candidate exists by then, and
+ * hiding that behind a generic error invites a second upload and a
+ * duplicate. The caller says "angelegt, Zuordnung fehlgeschlagen" instead.
+ * The assignment is idempotent per (candidate, mandate), so retrying it
+ * through "Kandidat zuordnen" is safe.
+ */
+export async function saveAndAssign(
+  save: () => Promise<Pick<CVExtractionResultDTO, 'candidate_id'>>,
+  assign: (candidateId: string, jobId: string) => Promise<unknown>,
+  jobId?: string,
+): Promise<CvSaveOutcome> {
+  const saved = await save()
+  const candidateId = saved.candidate_id ?? null
+  if (!jobId) return { candidateId, assigned: null }
+  if (!candidateId) return { candidateId, assigned: false }
+  try {
+    await assign(candidateId, jobId)
+    return { candidateId, assigned: true }
+  } catch {
+    return { candidateId, assigned: false }
+  }
 }
 
 function ConfidenceBar({ value, review }: { value: number; review: boolean }) {
@@ -34,7 +71,7 @@ function ConfidenceBar({ value, review }: { value: number; review: boolean }) {
   )
 }
 
-export function CvUploadModal({ onClose, onCreated }: Props) {
+export function CvUploadModal({ onClose, onCreated, jobId }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [result, setResult] = useState<CVExtractionResultDTO | null>(null)
@@ -43,6 +80,9 @@ export function CvUploadModal({ onClose, onCreated }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
   const [workPermit, setWorkPermit] = useState(NEW_CANDIDATE_WORK_PERMIT)
+  // Saved, but the assignment to the mandate failed: saving again would
+  // create the same person twice, so the button stays off.
+  const [created, setCreated] = useState(false)
 
   async function handleFile(f: File) {
     setFile(f)
@@ -71,8 +111,20 @@ export function CvUploadModal({ onClose, onCreated }: Props) {
         override = await askReadd(result.suppressed_on)
         if (!override) throw new ReaddDeclined()
       }
-      await withReaddConfirm((o) => api.extractCv(file, true, override || o, workPermit))
-      onCreated()
+      const outcome = await saveAndAssign(
+        () => withReaddConfirm((o) => api.extractCv(file, true, override || o, workPermit)),
+        api.assignToJob,
+        jobId,
+      )
+      onCreated(outcome.candidateId)
+      if (outcome.assigned === false) {
+        setCreated(true)
+        setSaving(false)
+        setError(
+          t('Kandidat angelegt, Zuordnung fehlgeschlagen — bitte über „Kandidat zuordnen“ nachholen.'),
+        )
+        return
+      }
       onClose()
     } catch (e) {
       setError(rateLimitMessage(e) ?? ((e as Error).message || t('Speichern fehlgeschlagen')))
@@ -93,6 +145,7 @@ export function CvUploadModal({ onClose, onCreated }: Props) {
           </h2>
           <p className="mt-0.5 text-[13px] text-cockpit-dim">
             {t('PDF hochladen — Felder werden extrahiert und geprüft.')}
+            {jobId && ` ${t('Der Kandidat wird diesem Mandat zugeordnet.')}`}
           </p>
         </div>
         <CloseButton onClose={onClose} />
@@ -258,17 +311,17 @@ export function CvUploadModal({ onClose, onCreated }: Props) {
           }}
           className={cn(
             'font-mono text-[13px] text-cockpit-faint transition-colors hover:text-cockpit-text',
-            !result && 'invisible',
+            (!result || created) && 'invisible',
           )}
         >
           {t('Andere Datei')}
         </button>
         <div className="flex items-center gap-3">
-          <Button onClick={onClose}>{t('Abbrechen')}</Button>
+          <Button onClick={onClose}>{created ? t('Schließen') : t('Abbrechen')}</Button>
           <Button
             tone="primary"
             onClick={handleSave}
-            disabled={!result || saving || result.fields.length === 0}
+            disabled={!result || saving || created || result.fields.length === 0}
           >
             {saving && <Loader2 className="h-4 w-4 animate-spin" />}
             {t('Als Kandidat speichern')}

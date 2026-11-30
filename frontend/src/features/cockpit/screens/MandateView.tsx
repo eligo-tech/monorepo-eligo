@@ -13,7 +13,7 @@
 import { t } from '@/i18n'
 
 import { useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, UploadCloud } from 'lucide-react'
 
 import { AssessmentEditor } from '../ui/AssessmentEditor'
 import { AssessmentPanel } from '../ui/AssessmentPanel'
@@ -32,6 +32,7 @@ import { FeedbackPanel } from './mandate/FeedbackPanel'
 import { LinkedInSearchPanel } from './mandate/LinkedInSearchPanel'
 import { StammdatenPanel } from './mandate/StammdatenPanel'
 import { AssignCandidate } from './mandate/AssignCandidate'
+import { CvUploadModal } from './kandidaten/CvUploadModal'
 import { PanelHead } from './mandate/parts'
 import { BriefingPanel } from './mandate/BriefingPanel'
 import { KiBewertung } from './mandate/KiBewertung'
@@ -99,6 +100,8 @@ export function MandateView({
   const [editing, setEditing] = useState<{ card: ProcessCard; step: ProcessStep } | null>(
     null,
   )
+  // ELI-82: a new person straight onto this mandate, from their CV.
+  const [uploading, setUploading] = useState(false)
   const assessed = mandate.cards.filter((c) => c.assessment).length
 
   return (
@@ -168,7 +171,26 @@ export function MandateView({
               onAssigned={() => onChanged?.()}
             />
           )}
+          {/* ELI-82: "Bei Mandat kann man noch keine Kandidaten hochladen" —
+              upload, save and assign in one go, instead of Kandidaten first
+              and "Kandidat zuordnen" after. */}
+          {mandate.jobId && (
+            <button
+              type="button"
+              onClick={() => setUploading(true)}
+              className="flex items-center gap-1.5 rounded-lg border border-cockpit-line px-2.5 py-1.5 font-mono text-[12px] text-cockpit-dim transition-colors hover:border-cockpit-edge hover:text-mint-300"
+            >
+              <UploadCloud className="h-3.5 w-3.5" /> {t('CV hochladen')}
+            </button>
+          )}
         </div>
+        {uploading && mandate.jobId && (
+          <CvUploadModal
+            jobId={mandate.jobId}
+            onClose={() => setUploading(false)}
+            onCreated={() => onChanged?.()}
+          />
+        )}
         {/* The shape of the mandate before its detail: one root, one child
             per candidate, best fit at the top. The cards below say more —
             but they say it in a column a screen and a half long, and "who is

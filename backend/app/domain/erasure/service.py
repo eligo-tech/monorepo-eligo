@@ -287,11 +287,15 @@ async def erase_candidate(
         for model in (FollowUp, MatchReceipt, CandidateDocument, CandidateNotice, ManagerInteraction, Interview)
     }
     # A manager's follow-up confirmed from a note naming this candidate
-    # carries that note's text: it goes with the note.
+    # carries that note's text: it goes with the note. ELI-82: so does the
+    # "Feedback Kunde zu <Kandidat>" one a presentation put on the client
+    # contact — it goes with the process (the FK cascades too; listed so
+    # the counts name it and nothing rests on the cascade).
     per_candidate[FollowUp] = sorted({
         *per_candidate[FollowUp],
         *await _ids(session, FollowUp.id, FollowUp.tenant_id == t,
-                    FollowUp.source_interaction_id.in_(per_candidate[ManagerInteraction])),
+                    or_(FollowUp.source_interaction_id.in_(per_candidate[ManagerInteraction]),
+                        FollowUp.application_id.in_(applications))),
     })
     linked = {str(cand.id), *map(str, applications), *map(str, steps), *map(str, assessments)}
     for ids in per_candidate.values():

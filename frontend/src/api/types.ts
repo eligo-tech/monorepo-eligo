@@ -1521,7 +1521,11 @@ export interface FollowUpDTO {
   due_time: string | null
   text: string
   status: 'open' | 'done'
-  origin: 'manual' | 'note'
+  /** 'process' (ELI-82): made when a candidate was presented — the client's
+   *  feedback, due two working days later. */
+  origin: 'manual' | 'note' | 'process'
+  /** The process it belongs to, for origin 'process'. */
+  application_id?: string | null
   created_at: string
   created_by_name: string | null
   done_at: string | null

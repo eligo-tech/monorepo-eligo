@@ -502,7 +502,15 @@ Three domain facts worth knowing before you add a field:
   `POST /follow-ups/suggest`; it writes nothing — the UI offers, a person
   confirms. Delete is admin-only (ELI-27); anyone marks done. The ELI-22/38
   call-back date (`manager_interactions.next_action_at`) is separate and
-  unchanged.
+  unchanged. ELI-82 is the one follow-up made WITHOUT a click: when
+  `pipeline.set_step` sets or clears the DONE date of `vorgestellt` (a
+  planned date does not count), `followups.service.sync_presentation`
+  keeps one row per process (`follow_ups.application_id`, migration 0087,
+  origin `process`) — "Feedback Kunde zu <Kandidat> einholen (<Mandat>)"
+  on the mandate's `manager_id`, else the candidate, due
+  `dates.add_working_days(<Berlin day>, 2)`. Re-dating moves it, clearing
+  removes it while open; a done one is never touched. Erasing the
+  candidate deletes it with the process.
 - **`activity`** (ELI-15, ELI-64) is Tracking: `kpis.py` defines every KPI
   (label, source, group, unit) and the Prozess funnel; `service.py` counts
   each one LIVE from the row that records it — notes (`manager_interactions`,

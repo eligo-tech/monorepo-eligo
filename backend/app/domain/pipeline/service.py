@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.domain.common.enums import ApplicationStatus, PipelineStage
+from app.domain.followups import service as followups
 from app.domain.pipeline import steps as steps_mod
 from app.domain.pipeline.models import (
     Application,
@@ -299,6 +300,10 @@ def derive_stage(steps: list[ProcessStep]) -> PipelineStage:
     return PipelineStage.BEWERBUNG
 
 
+#: The step that means "the client has the CV" (ELI-82 hooks onto it).
+PRESENTED_STEP = "vorgestellt"
+
+
 class FeeNotOnDeal(ValueError):
     """A Honorar sent for a step that is not the Vertrag (ELI-64)."""
 
@@ -385,6 +390,20 @@ async def set_step(
     if fee_eur is not None:
         app.fee_eur = fee_eur
     await session.flush()
+
+    # ELI-82: presented → the client's feedback is due two working days
+    # later. Only when this write sets or clears the DONE date: a planned
+    # presentation is not one, and editing a note on a process presented
+    # long ago must not raise a follow-up for it now.
+    if step_key == PRESENTED_STEP and (done_at is not None or "done_at" in (clear or ())):
+        await followups.sync_presentation(
+            session,
+            tenant_id=tenant_id,
+            application_id=application_id,
+            presented_at=row.done_at,
+            actor_user_id=actor_user_id,
+            actor_name=actor if actor_user_id is not None else None,
+        )
 
     current = await list_steps(
         session, tenant_id=tenant_id, application_id=application_id
