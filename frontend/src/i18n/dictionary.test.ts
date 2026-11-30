@@ -12,6 +12,9 @@ import { preferredLang, setLang, STORAGE_KEY, t } from './index'
  *  screen, which looks like a decision rather than a bug. Comparing the two
  *  sides at the same level of escaping is the only way to see that. */
 const SAME_IN_BOTH = new Set([
+  // ELI-67: the Bereich chips — acronyms in both languages.
+  'IT',
+  'HR',
   'Leads',
   'Logo',
   'Leads ({n})',

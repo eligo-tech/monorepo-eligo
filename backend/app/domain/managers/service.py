@@ -23,6 +23,7 @@ from app.domain.common.enums import (
 )
 from app.domain.companies.models import Company
 from app.domain.jobs.models import Job
+from app.domain.managers import filters as _filters
 from app.domain.managers import profiles as _profiles
 from app.domain.managers.models import Manager, ManagerInteraction, ManagerPhone
 from app.domain.managers.schemas import (
@@ -94,6 +95,11 @@ async def list_managers(
     limit: int = 100,
     stage: str | None = None,
     created_by: str | None = None,
+    contacted: str | None = None,
+    no_contact_since: dt.date | None = None,
+    area: str | None = None,
+    area_group: str | None = None,
+    land: str | None = None,
 ) -> list[Manager]:
     """This workspace's contacts, optionally narrowed.
 
@@ -101,8 +107,26 @@ async def list_managers(
     a contact remembers one or the other — "the CTO at Bergfreunde" is as common
     a way in as the name. Searching only the name would send them scrolling
     through an alphabetical list of 650.
+
+    ELI-67: `contacted`, `no_contact_since`, `area`, `area_group` and `land`
+    are exact filters (`filters.py`), ANDed with each other and the rest.
     """
     stmt = select(Manager).where(Manager.tenant_id == tenant_id)
+    stmt = stmt.where(*await _eli67_filters(
+        session, tenant_id=tenant_id, contacted=contacted, no_contact_since=no_contact_since,
+        area=area, area_group=area_group, land=land,
+    ))
+    stmt = _narrow(stmt, company_id=company_id, q=q, stage=stage, created_by=created_by)
+    result = await session.execute(
+        stmt.order_by(Manager.full_name).limit(limit)
+    )
+    rows = list(result.scalars().all())
+    await _annotate_duplicates(session, tenant_id=tenant_id, rows=rows)
+    return rows
+
+
+def _narrow(stmt, *, company_id=None, q=None, stage=None, created_by=None):
+    """The narrowing `list_managers` and `count_land_unknown` share."""
     if company_id is not None:
         stmt = stmt.where(Manager.company_id == company_id)
     if stage is not None:
@@ -121,12 +145,54 @@ async def list_managers(
                 func.lower(Company.name).like(needle),
             )
         )
-    result = await session.execute(
-        stmt.order_by(Manager.full_name).limit(limit)
+    return stmt
+
+
+async def _eli67_filters(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    contacted: str | None = None,
+    no_contact_since: dt.date | None = None,
+    area: str | None = None,
+    area_group: str | None = None,
+    land: str | None = None,
+) -> list:
+    where = [
+        *_filters.contact_predicate(contacted, no_contact_since),
+        *_filters.area_predicate(area, area_group),
+    ]
+    if land:
+        where.append(await _filters.land_predicate(session, tenant_id, land))
+    return where
+
+
+async def count_land_unknown(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    company_id: uuid.UUID | None = None,
+    q: str | None = None,
+    stage: str | None = None,
+    created_by: str | None = None,
+    contacted: str | None = None,
+    no_contact_since: dt.date | None = None,
+    area: str | None = None,
+    area_group: str | None = None,
+) -> int:
+    """ELI-67: how many contacts a Bundesland filter cannot place — no PLZ of
+    their own, no country, and none at their company — under every OTHER
+    filter, so the screen can say "N ohne PLZ" next to the result."""
+    stmt = select(func.count(Manager.id)).where(
+        Manager.tenant_id == tenant_id,
+        await _filters.land_unknown_predicate(session, tenant_id),
+        *await _eli67_filters(
+            session, tenant_id=tenant_id, contacted=contacted, no_contact_since=no_contact_since,
+            area=area, area_group=area_group,
+        ),
     )
-    rows = list(result.scalars().all())
-    await _annotate_duplicates(session, tenant_id=tenant_id, rows=rows)
-    return rows
+    stmt = _narrow(stmt, company_id=company_id, q=q, stage=stage, created_by=created_by)
+    return int(await session.scalar(stmt) or 0)
 
 
 async def _annotate_duplicates(
