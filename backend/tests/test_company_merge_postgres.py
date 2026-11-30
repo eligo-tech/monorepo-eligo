@@ -60,15 +60,18 @@ async def _workspace() -> uuid.UUID:
 
 
 @contextlib.asynccontextmanager
-async def _client(tenant: uuid.UUID):
-    from app.core.auth import RECRUITER, Actor, _set_tenant_guc, get_current_actor
+async def _client(tenant: uuid.UUID, role: str = "admin"):
+    """A request as this workspace's user. Admin by default: a merge deletes
+    the duplicate row, so it is admin-only (ELI-27); the agency correction is
+    called as a recruiter, who may make it."""
+    from app.core.auth import Actor, _set_tenant_guc, get_current_actor
     from app.core.database import get_db
     from app.main import app
 
     async def pinned(db=Depends(get_db)) -> Actor:
         current_tenant_var.set(str(tenant))
         await _set_tenant_guc(db, tenant)
-        return Actor(tenant_id=tenant, user_id="user_x", name="Anna Recruiter", role=RECRUITER, role_known=True)
+        return Actor(tenant_id=tenant, user_id="user_x", name="Anna", role=role, role_known=True)
 
     app.dependency_overrides[get_current_actor] = pinned
     try:
@@ -150,7 +153,7 @@ async def test_the_agency_correction_shows_the_site_in_markt_for_this_workspace_
     tag = uuid.uuid4().hex[:6]
     ids = await _seed(mine, tag)
     q = {"q": f"Sachbearbeiter {tag}", "exclude_agencies": "true", "correct": "false"}
-    async with _client(mine) as c:
+    async with _client(mine, role="recruiter") as c:
         before = await c.get(f"{API}/hub/search", params=q)
         r = await c.put(f"{API}/companies/{ids['dup']}/agency", json={"is_agency": False})
         assert r.status_code == 200, r.text
