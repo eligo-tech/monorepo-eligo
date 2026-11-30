@@ -518,7 +518,8 @@ Three domain facts worth knowing before you add a field:
   as "Angelegt von" and filters `/managers`, `/hub/call-list/contacts` and
   `/companies/overview` by `created_by=<user id>|me` (`common/creators.py`;
   choices: `/managers/creators?stage=`, `/companies/creators`, per
-  workspace). Older rows: `scripts/backfill_created_by.py` copies the actor
+  workspace); ELI-83 does the same for mandates (`JobRead.created_by_*`,
+  `GET /jobs?created_by=`, `/jobs/creators`). Older rows: `scripts/backfill_created_by.py` copies the actor
   of a CREATION receipt only (hand lead, Markt adoption), else NULL. Goals
   (`activity_targets`): workspace default, one consultant's, or a group's
   (`members`, ≥2), each optionally `valid_from`; before that date there is no

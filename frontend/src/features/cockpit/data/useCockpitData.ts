@@ -14,6 +14,7 @@ import { authEnabled } from '@/auth/config'
 import type { JobDTO, MatchResultDTO } from '@/api/types'
 import { MOCK_COCKPIT } from './mock'
 import {
+  activeMandates,
   closingDealsFromCards,
   mandatesFromCards,
   processCardsFromSteps,
@@ -170,13 +171,22 @@ export async function loadCockpit(
   // The per-job view groups whatever cards we ended up with — live ones carry
   // their mandate's Suchprofil, demo ones group by their ref alone.
   data.mandates = mandatesFromCards(data.processes, processes ?? [])
+  if (jobs) {
+    // The coarse board join carries no job status; `/jobs` does. Without it
+    // a finished mandate would read as live below (ELI-83).
+    const statusOf = new Map(jobs.map((j) => [j.id, j.status]))
+    data.mandates = data.mandates.map((m) =>
+      m.status == null && m.jobId && statusOf.has(m.jobId) ? { ...m, status: statusOf.get(m.jobId) ?? null } : m,
+    )
+  }
 
   // ── 01 Kurz vor Abschluss ──
   // Derived from the same cards: a process past its final appointment and
   // short of a contract. Same rule as everywhere in this file — live if there
   // is anything to show, otherwise the baseline stays. The fee and the chance remain `demo` either way: no Honorarmodell,
   // no signal store.
-  const closing = closingDealsFromCards(data.processes)
+  // ELI-83: only processes still running on a live mandate.
+  const closing = closingDealsFromCards(activeMandates(data.mandates).flatMap((m) => m.cards))
   if (closing.length > 0) {
     data.slides = withClosing(data.slides, closing)
     live.closing = true
