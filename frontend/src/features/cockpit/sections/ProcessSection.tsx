@@ -18,7 +18,8 @@ import { useState } from 'react'
 import { api } from '@/api/client'
 import { useRemembered } from '@/hooks/useRemembered'
 import { isAdmin, useMe } from '../useMe'
-import { BookGraph, MandateGraphLegend } from '../ui/MandateGraph'
+import { BookOverview } from '../ui/BookOverview'
+import { MandateGraphLegend } from '../ui/MandateGraph'
 import { PanelHead } from '../screens/mandate/parts'
 import { StepEditor } from '../ui/StepEditor'
 import { ProcessCardPanel } from '../ui/ProcessCardPanel'
@@ -111,10 +112,8 @@ export function ProcessSection({
         hint={t('Schritte antippen · Mandat öffnen')}
       />
 
-      {/* The book as one picture, before the column of cards. A flat fan of
-          every mandate's candidates would be taller than the cards it saves
-          you from reading, so the mandates are the children and open in
-          place. Ranked by the best fit anybody on them has: the searches
+      {/* The book at a glance, before the list: each mandate with its people
+          beside it. Ranked by the best fit anybody on them has: the searches
           with nobody who fits sort to the bottom, which is the point. */}
       {total > 0 && (
         <Panel className="px-6 py-5">
@@ -130,7 +129,7 @@ export function ProcessSection({
           />
           {graphShut ? null : (
             <>
-              <BookGraph mandates={mandates} onOpenMandate={onOpenMandate} />
+              <BookOverview mandates={mandates} onOpenMandate={onOpenMandate} />
               <MandateGraphLegend />
             </>
           )}
