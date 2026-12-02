@@ -71,7 +71,7 @@ export function preferredLang(): Lang {
 
 /** Read by every `t()` call. Module-level rather than a React context
  *  because a large share of the copy lives in plain functions and
- *  module-level constants — `standing()`, the adapters, the demo floor in
+ *  module-level constants — `processStatus()`, the adapters, the demo floor in
  *  `mock.ts` — none of which can call a hook, and the last of which is
  *  evaluated once at import whatever the renderer does. */
 //  Resolved HERE, at module load, not from a hook in a component. Modules
