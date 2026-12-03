@@ -15,6 +15,7 @@ import { setLang } from '@/i18n'
 import type { ProcessJobDTO, ProcessStepDTO } from '@/api/types'
 
 import { closingDealsFromCards, nextDate, processCardsFromSteps, processStatus } from './adapters'
+import { PROCESS_STEPS } from './mock'
 import type { ProcessCard, ProcessStep } from './types'
 
 const s = (
@@ -115,6 +116,85 @@ describe('processStatus — German', () => {
     ).toBe('wartet auf Offer & Zusage')
   })
 
+  // ELI-87: "Hier steht wartet auf: Vorgestellt → richtig wäre dann: Wartet
+  // auf Feedback oder Ist vorgestellt." A past participle after "wartet auf"
+  // is not German, and the sentence must not claim more than the record does.
+  it('says the presentation is still open while Vorgestellt is not ticked', () => {
+    expect(
+      processStatus(card([s('vorgestellt', 'Vorgestellt', 'current'), s('feedback-1', 'Feedback', 'pending')])),
+    ).toBe('Noch nicht vorgestellt')
+  })
+
+  it('a presentation with a Termin but no tick is planned, not done', () => {
+    expect(
+      processStatus(card([s('vorgestellt', 'Vorgestellt', 'current', AT_1030), s('feedback-1', 'Feedback', 'pending')])),
+    ).toBe('Vorstellung geplant am 14.12.2026 · 10:30')
+  })
+
+  it('once Vorgestellt is ticked, the client feedback is outstanding', () => {
+    expect(
+      processStatus(card([s('vorgestellt', 'Vorgestellt', 'done'), s('feedback-1', 'Feedback', 'current')])),
+    ).toBe('Feedback ausstehend')
+  })
+
+  it('names the preparation steps without an abbreviation or a participle', () => {
+    expect(
+      processStatus(card([s('interview', 'Interviewtermin', 'done'), s('vorbereitung', 'Interview-Vorb.', 'current')])),
+    ).toBe('Interview-Vorbereitung offen')
+    expect(
+      processStatus(card([s('finaltermin', 'Finaltermin', 'done'), s('final-vorb', 'Final-Vorb.', 'current')])),
+    ).toBe('Final-Vorbereitung offen')
+  })
+
+  it('never says "wartet auf" before a label it does not know', () => {
+    expect(processStatus(card([s('weitergeleitet', 'Weitergeleitet', 'current')]))).toBe(
+      'Offen: Weitergeleitet',
+    )
+  })
+
+  it('no default step reads "wartet auf <Partizip>"', () => {
+    // Keys from the template, German labels by hand: the template's labels
+    // are fixed in whatever language the module was first imported in.
+    const de: Record<string, string> = {
+      vorgestellt: 'Vorgestellt',
+      'feedback-1': 'Feedback',
+      interview: 'Interviewtermin',
+      vorbereitung: 'Interview-Vorb.',
+      'feedback-2': 'Feedback',
+      finaltermin: 'Finaltermin',
+      'final-vorb': 'Final-Vorb.',
+      offer: 'Offer & Zusage',
+      vertrag: 'Vertrag',
+    }
+    const said = PROCESS_STEPS.map((st) => processStatus(card([s(st.key, de[st.key], 'current')])))
+    expect(said).toEqual([
+      'Noch nicht vorgestellt',
+      'Feedback ausstehend',
+      'Termin offen: Interviewtermin',
+      'Interview-Vorbereitung offen',
+      'Feedback ausstehend',
+      'Termin offen: Finaltermin',
+      'Final-Vorbereitung offen',
+      'wartet auf Offer & Zusage',
+      'wartet auf Vertrag',
+    ])
+  })
+
+  it('a later step done means the earlier unticked one is not in play', () => {
+    // T's card: Vorgestellt has a Termin and no tick, the client feedback
+    // is in, the interview is the step the bar marks as current.
+    expect(
+      processStatus(
+        card([
+          s('vorgestellt', 'Vorgestellt', 'pending', AT_1030),
+          s('feedback-1', 'Feedback', 'done'),
+          s('interview', 'Interviewtermin', 'current'),
+          s('vorbereitung', 'Interview-Vorb.', 'pending'),
+        ]),
+      ),
+    ).toBe('Termin offen: Interviewtermin')
+  })
+
   it('says a process with every step done is complete', () => {
     expect(processStatus(card([s('vertrag', 'Vertrag', 'done')]))).toBe('Abgeschlossen')
   })
@@ -135,6 +215,10 @@ describe('processStatus — English', () => {
       'Appointment not set: Interview',
     )
     expect(processStatus(card([s('vertrag', 'Contract', 'done')]))).toBe('Completed')
+    expect(processStatus(card([s('vorgestellt', 'Presented', 'current')]))).toBe('Not presented yet')
+    expect(processStatus(card([s('vorgestellt', 'Presented', 'current', DATE_ONLY)]))).toBe(
+      'Presentation planned for 14/12/2026',
+    )
   })
 })
 
@@ -145,6 +229,18 @@ describe('nextDate — the date column of the folded row', () => {
     expect(
       nextDate(card([s('feedback-2', 'Feedback', 'current'), s('finaltermin', 'Finaltermin', 'pending', AT_1030)])),
     ).toBe('Finaltermin · 14.12.2026 · 10:30')
+  })
+
+  it('ignores the date of an earlier step the process has moved past', () => {
+    expect(
+      nextDate(
+        card([
+          s('vorgestellt', 'Vorgestellt', 'pending', AT_1030),
+          s('feedback-1', 'Feedback', 'done'),
+          s('interview', 'Interviewtermin', 'current'),
+        ]),
+      ),
+    ).toBeNull()
   })
 
   it('stays empty when the status sentence already carries the date', () => {
@@ -211,6 +307,23 @@ describe('one rule for every place that states the status', () => {
       [],
     )
     expect(processStatus(c)).toBe('Interview am 14.12.2026')
+  })
+
+  it('ELI-87: a live card whose feedback is in but Vorgestellt only has a Termin', () => {
+    const [c] = processCardsFromSteps(
+      dto(
+        [
+          row('vorgestellt', { scheduled_at: '2026-11-30T15:08:00Z' }),
+          row('feedback-1', { kind: 'feedback', outcome: 'pass', done_at: '2026-11-30T17:28:00Z' }),
+        ],
+        ['vorgestellt', 'feedback-1', 'interview', 'vorbereitung'],
+      ),
+      [],
+    )
+    // The bar marks the interview as current; the sentence says the same.
+    const current = c.steps.find((st) => st.state === 'current')
+    expect(current?.key).toBe('interview')
+    expect(processStatus(c)).toBe(`Termin offen: ${current?.label}`)
   })
 
   it('"Kurz vor Abschluss" states the same sentence', () => {
