@@ -37,6 +37,9 @@ class CVExtractionResult(BaseModel):
     candidate_id: uuid.UUID | None = None
     # Length of extracted text — 0 usually means an image-only/scanned PDF.
     text_chars: int
+    # Transcripts: how much of the text the reader was given. Below
+    # `text_chars`, the tail was stored but not read — the UI says so.
+    read_chars: int | None = None
     # The extracted address belongs to someone this workspace erased (GDPR
     # Art. 17): the day they asked. Lets the UI ask BEFORE the save, which
     # would otherwise be refused and re-run the extraction.

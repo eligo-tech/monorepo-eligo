@@ -21,6 +21,7 @@ from app.domain.documents.extraction.base import (
     EducationEntry,
     ExtractionResult,
     FIELD_ORDER,
+    READ_LIMIT_CHARS,
     REFERENCE_FIELD_ORDER,
     TRANSCRIPT_FIELD_ORDER,
     ReferenceField,
@@ -30,7 +31,7 @@ from app.domain.documents.extraction.base import (
 logger = get_logger(__name__)
 
 # Cap input so a huge PDF can't blow the token budget; CVs are short.
-_MAX_CHARS = 16_000
+_MAX_CHARS = READ_LIMIT_CHARS
 
 # The structured history replaces the flat `working_experience` / `education`
 # fields, so the flat field set for the combined call excludes them.

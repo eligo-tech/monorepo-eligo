@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
+from zoneinfo import ZoneInfo
 
 from fastapi import (
     APIRouter,
@@ -195,28 +197,67 @@ async def read_document(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
 
 
+#: A pasted transcript: two hours of conversation with speaker labels and
+#: timestamps stay well below this; past it is a paste gone wrong. ≤ 800 KB
+#: as UTF-8 — under Starlette's 1 MB cap on a non-file form field and the
+#: 10 MB body limit, so this check is the one that answers.
+MAX_TRANSCRIPT_CHARS = 200_000
+
+
+def _pasted_transcript_name() -> str:
+    """"Transkript 03.12.2026.txt" — the Berlin day, ASCII-safe for the
+    download's Content-Disposition header."""
+    today = dt.datetime.now(ZoneInfo("Europe/Berlin")).date()
+    return f"Transkript {today:%d.%m.%Y}.txt"
+
+
 @router.post("/extract-transcript", response_model=CVExtractionResult, dependencies=[Depends(paid_ai_quota)])
 async def extract_transcript(
-    file: UploadFile = File(...),
     candidate_id: uuid.UUID = Form(...),
+    file: UploadFile | None = File(None),
+    text: str | None = Form(None),
     tenant_id: uuid.UUID = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ) -> CVExtractionResult:
     """Read a Gesprächstranskript for the qualification fields.
 
+    The transcript arrives as a file (PDF/TXT) or, usually, as pasted `text`
+    (ELI-86) — exactly one of the two. Pasted text becomes a UTF-8 .txt here,
+    so both go down the one path: stored as a `transkript` document, read,
+    gated.
+
     Returns PROPOSALS with their confidence and stores the transcript as
     evidence. Nothing is written to the candidate: the recruiter confirms the
     values, and that PATCH is what the record then records as a human edit.
     """
-    content = await _read_upload(file, _READABLE_TYPES)
+    if (file is None) == (text is None):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "send either a file or the transcript text"
+        )
+    if file is None:
+        pasted = (text or "").strip()
+        if not pasted:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "empty transcript")
+        if len(pasted) > MAX_TRANSCRIPT_CHARS:
+            raise HTTPException(
+                status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                f"transcript too long (max {MAX_TRANSCRIPT_CHARS} characters)",
+            )
+        filename = _pasted_transcript_name()
+        content = pasted.encode("utf-8")
+        content_type = "text/plain"
+    else:
+        content = await _read_upload(file, _READABLE_TYPES)
+        filename = file.filename or "transkript.txt"
+        content_type = file.content_type or "application/pdf"
     try:
         return await service.extract_transcript(
             db,
             tenant_id=tenant_id,
             candidate_id=candidate_id,
-            filename=file.filename or "transkript.txt",
+            filename=filename,
             content=content,
-            content_type=file.content_type or "application/pdf",
+            content_type=content_type,
         )
     except PreconditionFailed as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc

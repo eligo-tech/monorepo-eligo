@@ -17,7 +17,7 @@
 // dropped any whose sentence is not in the document. The grade decoded from
 // Zeugnissprache is an interpretation and is shown and stored as one.
 
-import { locale } from '@/i18n/format'
+import { locale, num } from '@/i18n/format'
 
 import { t } from '@/i18n'
 
@@ -27,7 +27,14 @@ import { Check, Download, FileText, Loader2, Sparkles, UploadCloud } from 'lucid
 import { ApiError, api } from '@/api/client'
 import { ReaddDeclined, withReaddConfirm } from '../../erasure/readd'
 import { buildCoverSheetPatch, buildReferencePatch } from './referenceMerge'
-import { type ReadableKind, isReadable, readsAfterUpload } from './attachmentRules'
+import {
+  MAX_TRANSCRIPT_CHARS,
+  type ReadableKind,
+  isReadable,
+  pastedTranscript,
+  readsAfterUpload,
+  unreadTail,
+} from './attachmentRules'
 import type {
   CVExtractionResultDTO,
   CandidateDTO,
@@ -36,7 +43,7 @@ import type {
   DocumentKind,
 } from '@/api/types'
 import { cn } from '@/lib/cn'
-import { Button, FieldLabel } from '../../ui/forms'
+import { Button, FieldLabel, TextArea } from '../../ui/forms'
 import { Chip } from '../../ui/primitives'
 
 const KIND_LABEL: Record<DocumentKind, string> = {
@@ -115,6 +122,11 @@ export function AttachmentsPanel({
   const [chosen, setChosen] = useState<Set<string>>(new Set())
   const fileRef = useRef<HTMLInputElement>(null)
   const transcriptRef = useRef<HTMLInputElement>(null)
+  /** The transcript as pasted (ELI-86) — usually how it arrives. */
+  const [pasted, setPasted] = useState('')
+  const [readingTranscript, setReadingTranscript] = useState(false)
+  const pastedText = pastedTranscript(pasted)
+  const pastedTooLong = pasted.trim().length > MAX_TRANSCRIPT_CHARS
 
   const reload = useCallback(async () => {
     try {
@@ -159,13 +171,18 @@ export function AttachmentsPanel({
     }
   }
 
-  async function readTranscript(file: File) {
+  /** A file, or the pasted text — the server stores either as a `transkript`
+   *  document and reads it on the same path. */
+  async function readTranscript(transcript: File | string) {
     setBusy(true)
+    setReadingTranscript(true)
     setError(null)
     setNotice(null)
     setProposals(null)
     try {
-      const result = await api.extractTranscript(candidateId, file)
+      const result = await api.extractTranscript(candidateId, transcript)
+      // Stored: the text is now a file in the list, the box is free again.
+      if (typeof transcript === 'string') setPasted('')
       setSource('transkript')
       setProposals(result)
       // Pre-tick what was read plainly; anything hedged stays unticked so it
@@ -181,6 +198,7 @@ export function AttachmentsPanel({
     } catch (e) {
       setError(describe(e))
     }
+    setReadingTranscript(false)
     setBusy(false)
   }
 
@@ -295,6 +313,58 @@ export function AttachmentsPanel({
 
   return (
     <section className="space-y-4">
+      {/* ELI-86: a transcript usually arrives as text, so pasting is the
+          first thing offered; a PDF/TXT export still works beside it. */}
+      <div className="space-y-2 rounded-2xl border border-cockpit-line bg-cockpit-inset/40 p-4">
+        <FieldLabel>{t('Gesprächstranskript')}</FieldLabel>
+        <TextArea
+          value={pasted}
+          onChange={setPasted}
+          rows={5}
+          ariaLabel={t('Transkript einfügen')}
+          placeholder={t('Transkript hier einfügen …')}
+        />
+        {pastedTooLong && (
+          <p className="text-[12px] text-coral-400">
+            {t('Zu lang — höchstens {n} Zeichen.', { n: num(MAX_TRANSCRIPT_CHARS) })}
+          </p>
+        )}
+        <input
+          ref={transcriptRef}
+          type="file"
+          className="hidden"
+          accept=".pdf,.txt"
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (file) void readTranscript(file)
+            e.target.value = ''
+          }}
+        />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button
+            onClick={() => transcriptRef.current?.click()}
+            disabled={busy}
+            className="whitespace-nowrap"
+          >
+            <UploadCloud className="h-4 w-4" /> {t('Datei wählen (PDF, TXT)')}
+          </Button>
+          <Button
+            onClick={() => pastedText && void readTranscript(pastedText)}
+            disabled={busy || pastedText === null}
+            tone="primary"
+            className="whitespace-nowrap"
+            title={t('Gesprächsnotiz auswerten — schlägt Felder vor, schreibt nichts')}
+          >
+            {readingTranscript ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Sparkles className="h-4 w-4" />
+            )}{' '}
+            {readingTranscript ? t('Wird ausgewertet…') : t('Transkript auswerten')}
+          </Button>
+        </div>
+      </div>
+
       <div
         onDragOver={(e) => {
           e.preventDefault()
@@ -381,28 +451,6 @@ export function AttachmentsPanel({
         </button>
       </div>
 
-      <div className="flex justify-end">
-        <input
-          ref={transcriptRef}
-          type="file"
-          className="hidden"
-          accept=".pdf,.txt"
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            if (file) void readTranscript(file)
-            e.target.value = ''
-          }}
-        />
-        <Button
-          onClick={() => transcriptRef.current?.click()}
-          disabled={busy}
-          tone="primary"
-          className="whitespace-nowrap"
-          title={t('Gesprächsnotiz auswerten — schlägt Felder vor, schreibt nichts')}
-        >
-          <Sparkles className="h-4 w-4" /> {t('Transkript auswerten')}
-        </Button>
-      </div>
 
       {error && <p className="text-[13px] text-coral-400">{error}</p>}
       {notice && <p className="text-[13px] text-cockpit-dim">{notice}</p>}
@@ -412,10 +460,17 @@ export function AttachmentsPanel({
           <p className="font-mono text-[12px] uppercase tracking-[0.08em] text-lav-400">
             {t('Vorschläge aus {document} — nichts gespeichert', { document: proposals.document_name })}
           </p>
+          {source === 'transkript' && unreadTail(proposals) && (
+            <p className="text-[13px] text-gold-400">
+              {t('Nur die ersten {n} Zeichen wurden gelesen — den Rest bitte selbst prüfen.', {
+                n: num(proposals.read_chars ?? 0),
+              })}
+            </p>
+          )}
           {proposals.fields.length === 0 ? (
             <p className="text-[13px] text-cockpit-dim">
               {source === 'transkript'
-                ? t('Aus dem Transkript konnte nichts sicher gelesen werden — bitte die Felder von Hand erfassen. Die Datei ist gespeichert.')
+                ? t('Aus dem Transkript konnte nichts sicher gelesen werden — bitte die Felder von Hand erfassen. Das Transkript ist gespeichert.')
                 : t('Aus dem Dokument konnte nichts belegt gelesen werden — bitte die Angaben von Hand erfassen.')}
             </p>
           ) : (
