@@ -1218,8 +1218,15 @@ export const EN: Record<string, string> = {
   'Vorschläge aus {document} — nichts gespeichert': 'Suggestions from {document} — nothing saved',
   'Vorschläge vom KI-Assistenten': 'Proposals from the AI assistant',
   'Vorschläge · {n}': 'Proposals · {n}',
-  'wartet auf {step}': 'waiting on {step}',
   // ELI-84: the status sentence of a running process (`processStatus`).
+  // ELI-87: one sentence per milestone — never "wartet auf <Partizip>".
+  'Noch nicht vorgestellt': 'Not presented yet',
+  'Vorstellung geplant am {when}': 'Presentation planned for {when}',
+  'Interview-Vorbereitung offen': 'Interview preparation open',
+  'Final-Vorbereitung offen': 'Final preparation open',
+  'wartet auf Offer & Zusage': 'waiting on offer & acceptance',
+  'wartet auf Vertrag': 'waiting on contract',
+  'Offen: {step}': 'Open: {step}',
   'Feedback ausstehend': 'Feedback pending',
   'Interview am {when}': 'Interview on {when}',
   'Finaltermin am {when}': 'Final interview on {when}',

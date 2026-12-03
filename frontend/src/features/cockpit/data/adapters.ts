@@ -416,13 +416,49 @@ export function closingDealsFromCards(cards: ProcessCard[]): ClosingDeal[] {
     }))
 }
 
-/** The step a process is on: the first one neither done nor ended. A demo
- *  card marks it `blocked` rather than `current`, and a live one may have
- *  none marked at all — it is still the step in play. */
+/** The step a process is on: the first open one AFTER the last done one —
+ *  the same rule `processCardsFromSteps` uses to mark `current`, so the
+ *  sentence and the step bar never name different steps. A demo card marks
+ *  it `blocked` rather than `current`, and a live one may have none marked.
+ *
+ *  ELI-87: "the first one not done" read an unticked "Vorgestellt" as the
+ *  step in play on a card whose client feedback was already in — the bar
+ *  showed the interview as current, the row said "wartet auf Vorgestellt".
+ *  A later step done means the process has moved past the earlier one. */
 function stepInPlay(card: ProcessCard): ProcessStep | undefined {
+  let lastDone = -1
+  card.steps.forEach((s, i) => {
+    if (s.state === 'done') lastDone = i
+  })
   return card.steps.find(
-    (s) => s.state === 'current' || s.state === 'blocked' || s.state === 'pending',
+    (s, i) =>
+      i > lastDone && (s.state === 'current' || s.state === 'blocked' || s.state === 'pending'),
   )
+}
+
+/** ELI-87: what a milestone in play says, per step. "wartet auf {step}" read
+ *  "wartet auf Vorgestellt" — a participle, and a claim the record does not
+ *  make. Each default milestone gets its own sentence; a step the backend
+ *  made up gets a neutral "Offen: …", whatever its label's grammar. */
+function milestoneStatus(step: ProcessStep): string {
+  switch (step.key) {
+    case 'vorgestellt':
+      // A Termin on Vorgestellt is a planned presentation, not a done one
+      // (StepEditor `autoDoneAt`): only the tick says it happened.
+      return step.scheduledAt
+        ? t('Vorstellung geplant am {when}', { when: dateTimeDe(step.scheduledAt, { year: true }) })
+        : t('Noch nicht vorgestellt')
+    case 'vorbereitung':
+      return t('Interview-Vorbereitung offen')
+    case 'final-vorb':
+      return t('Final-Vorbereitung offen')
+    case 'offer':
+      return t('wartet auf Offer & Zusage')
+    case 'vertrag':
+      return t('wartet auf Vertrag')
+    default:
+      return t('Offen: {step}', { step: step.label })
+  }
 }
 
 /** Mirrors `kind_for` in the backend's `pipeline/steps.py`: which steps are a
@@ -444,7 +480,7 @@ function stepKind(key: string): 'feedback' | 'appointment' | 'milestone' {
 /**
  * ELI-84: where a process stands, as one sentence — "Feedback ausstehend",
  * "Interview am 14.12.2026 · 10:30", "Termin offen: Finaltermin",
- * "Abgesagt · Feedback", "wartet auf Vertrag".
+ * "Abgesagt · Feedback", "Noch nicht vorgestellt", "wartet auf Vertrag".
  *
  * Read off the step in play, so the folded row, the open card and "Kurz vor
  * Abschluss" say the same thing. It replaces `statusNote`, which the adapter
@@ -469,7 +505,7 @@ export function processStatus(card: ProcessCard): string {
     }
     return t('{step} am {when}', { step: step.label, when })
   }
-  return t('wartet auf {step}', { step: step.label })
+  return milestoneStatus(step)
 }
 
 /** The date column of the folded row: the next appointment that is set,
@@ -479,8 +515,12 @@ export function processStatus(card: ProcessCard): string {
 export function nextDate(card: ProcessCard): string | null {
   if (card.steps.some((s) => s.state === 'out')) return null
   const inPlay = stepInPlay(card)
+  if (!inPlay) return null
+  // Only what lies ahead: an earlier step the process moved past (ELI-87's
+  // unticked "Vorgestellt" with a Termin) is not the next appointment.
+  const from = card.steps.indexOf(inPlay)
   const next = card.steps.find(
-    (s) => s.state !== 'done' && s.scheduledAt && s !== inPlay,
+    (s, i) => i > from && s.state !== 'done' && s.scheduledAt,
   )
   if (!next?.scheduledAt) return null
   return `${next.label} · ${dateTimeDe(next.scheduledAt, { year: true })}`
