@@ -701,6 +701,8 @@ export interface CVExtractionResultDTO {
   notes: string[]
   candidate_id: string | null
   text_chars: number
+  /** Transcripts: how much of the text was read. Below `text_chars`, only the start was. */
+  read_chars?: number | null
   /** The extracted address belongs to someone erased here: the day they asked. */
   suppressed_on?: string | null
 }

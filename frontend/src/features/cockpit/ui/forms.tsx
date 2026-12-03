@@ -103,12 +103,14 @@ export function TextArea({
   rows = 4,
   placeholder,
   className,
+  ariaLabel,
 }: {
   value: string
   onChange: (v: string) => void
   rows?: number
   placeholder?: string
   className?: string
+  ariaLabel?: string
 }) {
   return (
     <textarea
@@ -116,6 +118,7 @@ export function TextArea({
       onChange={(e) => onChange(e.target.value)}
       rows={rows}
       placeholder={placeholder}
+      aria-label={ariaLabel}
       className={cn(FIELD, 'leading-relaxed', className)}
     />
   )

@@ -43,6 +43,7 @@ from app.domain.documents.extraction.base import (
     CVSections,
     FIELD_LABELS,
     FIELD_ORDER,
+    READ_LIMIT_CHARS,
     REFERENCE_FIELDS_BY_KIND,
     REFERENCE_INTERPRETED_FIELDS,
     REFERENCE_LIST_FIELDS,
@@ -470,6 +471,12 @@ async def extract_transcript(
         review_items.append(
             "keine Felder aus dem Transkript gelesen — bitte manuell erfassen"
         )
+    if len(text) > READ_LIMIT_CHARS:
+        # The reader saw the first part only; the rest must not look read.
+        review_items.append(
+            f"Transkript ist länger als {READ_LIMIT_CHARS:,} Zeichen — nur der "
+            "Anfang wurde gelesen, den Rest bitte selbst prüfen".replace(",", ".")
+        )
 
     for f in extracted:
         if f.confidence < HUMAN_REVIEW_THRESHOLD:
@@ -506,6 +513,7 @@ async def extract_transcript(
         notes=notes,
         candidate_id=candidate_id,
         text_chars=len(text),
+        read_chars=min(len(text), READ_LIMIT_CHARS),
     )
 
 

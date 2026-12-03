@@ -225,6 +225,12 @@ REFERENCE_INTERPRETED_FIELDS = frozenset({"assessment_grade"})
 ZEUGNIS_GRADES = ("sehr gut", "gut", "befriedigend", "ausreichend", "mangelhaft")
 
 
+#: How much of a document a provider is given to read. Caps the token budget;
+#: a CV fits easily, a long transcript may not — the transcript path says so
+#: rather than letting the tail look read.
+READ_LIMIT_CHARS = 16_000
+
+
 # The subset the canonical Candidate row can store today; the rest are extracted
 # and shown for review (persisting them is a schema follow-up).
 PERSISTABLE_FIELDS = (

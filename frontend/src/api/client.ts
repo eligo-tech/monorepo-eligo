@@ -1106,13 +1106,17 @@ export const api = {
    * Returns PROPOSALS and stores the transcript as evidence — nothing is
    * written to the candidate. Confirming a value is an ordinary PATCH, which
    * is what makes the receipt say a human asserted it.
+   *
+   * `source` is a file, or the pasted text (ELI-86) — the server stores the
+   * text as a dated .txt and reads it on the same path.
    */
   async extractTranscript(
     candidateId: string,
-    file: File,
+    source: File | string,
   ): Promise<CVExtractionResultDTO> {
     const body = new FormData()
-    body.append('file', file)
+    if (typeof source === 'string') body.append('text', source)
+    else body.append('file', source)
     body.append('candidate_id', candidateId)
     const res = await fetch(`${BASE}/documents/extract-transcript`, {
       method: 'POST',

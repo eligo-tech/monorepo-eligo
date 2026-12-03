@@ -13,6 +13,7 @@ creates a record, a transcript only PROPOSES changes to one that exists.
 from __future__ import annotations
 
 import datetime as dt
+import re
 import uuid
 
 import pytest
@@ -330,3 +331,119 @@ async def test_an_empty_transcript_is_refused_at_the_route(candidate) -> None:
             files={"file": ("leer.txt", b"", "text/plain")},
         )
     assert empty.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# ELI-86: the transcript is usually pasted as text, not uploaded as a file
+# ---------------------------------------------------------------------------
+
+
+async def _post_transcript(data: dict, files: dict | None = None):
+    from app.main import app as fastapi_app
+
+    async with AsyncClient(
+        transport=ASGITransport(app=fastapi_app), base_url="http://t"
+    ) as client:
+        return await client.post(f"{API}/extract-transcript", data=data, files=files)
+
+
+async def test_a_pasted_transcript_is_stored_and_read_like_a_file(
+    candidate, monkeypatch
+) -> None:
+    """Pasted text goes down the SAME path as a .txt upload: stored as a
+    `transkript` document (umlauts intact, a dated name) and read for the
+    same proposals — nothing written to the candidate."""
+    reader = _Reader()
+    monkeypatch.setattr(service, "get_cv_extractor", lambda: reader)
+    pasted = "  " + TRANSCRIPT + "Kandidat: Größere Verantwortung wäre schön.\n  "
+
+    response = await _post_transcript({"candidate_id": str(candidate), "text": pasted})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert [f["field"] for f in body["fields"]] == ["notice_period", "salary_minimum"]
+    assert re.fullmatch(r"Transkript \d{2}\.\d{2}\.\d{4}\.txt", body["document_name"])
+    # The model reads the conversation as pasted, minus the outer whitespace.
+    assert reader.seen == [pasted.strip()]
+
+    async with SessionLocal() as s:
+        row = await s.get(Candidate, candidate)
+        docs = await service.list_documents(s, tenant_id=TENANT, candidate_id=candidate)
+    assert row.notice_period is None and row.salary_minimum is None
+    assert [(d.kind, d.filename, d.content_type) for d in docs] == [
+        ("transkript", body["document_name"], "text/plain")
+    ]
+    stored = await _content(docs[0].id)
+    assert stored.decode("utf-8") == pasted.strip()
+    assert "Größere Verantwortung wäre schön" in stored.decode("utf-8")
+
+
+async def _content(doc_id: uuid.UUID) -> bytes:
+    async with SessionLocal() as s:
+        doc = await service.get_document(s, tenant_id=TENANT, document_id=doc_id)
+        return doc.content
+
+
+@pytest.mark.parametrize("text", ["", "   \n\t  "])
+async def test_an_empty_pasted_transcript_is_refused(candidate, text) -> None:
+    response = await _post_transcript({"candidate_id": str(candidate), "text": text})
+    assert response.status_code == 400
+    async with SessionLocal() as s:
+        docs = await service.list_documents(s, tenant_id=TENANT, candidate_id=candidate)
+    assert docs == []
+
+
+async def test_a_pasted_transcript_has_a_length_limit(candidate) -> None:
+    from app.domain.documents.router import MAX_TRANSCRIPT_CHARS
+
+    response = await _post_transcript(
+        {"candidate_id": str(candidate), "text": "a" * (MAX_TRANSCRIPT_CHARS + 1)}
+    )
+    assert response.status_code == 413
+
+
+async def test_text_and_file_together_or_neither_is_refused(candidate) -> None:
+    both = await _post_transcript(
+        {"candidate_id": str(candidate), "text": TRANSCRIPT},
+        files={"file": ("g.txt", TRANSCRIPT.encode(), "text/plain")},
+    )
+    neither = await _post_transcript({"candidate_id": str(candidate)})
+    assert both.status_code == 400
+    assert neither.status_code == 400
+
+
+async def test_a_pasted_transcript_without_a_reader_is_still_kept(
+    candidate, monkeypatch
+) -> None:
+    """No LLM configured: the same as a file — stored, nothing guessed."""
+
+    class _CvOnly:
+        name = "heuristic"
+
+        def extract(self, text: str):
+            return []
+
+    monkeypatch.setattr(service, "get_cv_extractor", lambda: _CvOnly())
+    response = await _post_transcript({"candidate_id": str(candidate), "text": TRANSCRIPT})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["fields"] == []
+    assert any("manuell" in item for item in body["review_items"])
+    async with SessionLocal() as s:
+        docs = await service.list_documents(s, tenant_id=TENANT, candidate_id=candidate)
+    assert [d.kind for d in docs] == ["transkript"]
+
+
+async def test_a_transcript_longer_than_the_reader_reads_says_so(
+    candidate, monkeypatch
+) -> None:
+    """The model reads the first part only; a long transcript must not look
+    as if all of it had been read."""
+    from app.domain.documents.extraction.base import READ_LIMIT_CHARS as MAX_CHARS
+
+    monkeypatch.setattr(service, "get_cv_extractor", lambda: _Reader())
+    long_text = TRANSCRIPT + "x" * MAX_CHARS
+    response = await _post_transcript({"candidate_id": str(candidate), "text": long_text})
+    assert response.status_code == 200
+    body = response.json()
+    assert any("nur der Anfang" in item for item in body["review_items"])
+    assert body["read_chars"] == MAX_CHARS < body["text_chars"] == len(long_text)
