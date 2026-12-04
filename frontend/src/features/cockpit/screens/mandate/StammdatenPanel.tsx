@@ -13,7 +13,7 @@
 
 import { t } from '@/i18n'
 
-import { ExternalLink, Globe, Linkedin } from 'lucide-react'
+import { Linkedin } from 'lucide-react'
 
 import { api } from '@/api/client'
 import type { CompanyDTO, ManagerDTO } from '@/api/types'
@@ -21,7 +21,6 @@ import { useAsync } from '@/hooks/useAsync'
 import { date } from '@/i18n/format'
 import { registerFacts } from '../../ui/switchboard'
 import { Panel } from '../../ui/primitives'
-import { Button } from '../../ui/forms'
 import { DemoText, PanelHead, StammRow } from './parts'
 import { SetContact } from './SetContact'
 import type { Mandate } from '../../data/types'
@@ -151,14 +150,6 @@ export function StammdatenPanel({
         </DemoText>
       </StammRow>
 
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button disabled title={t('Website, HRB und USt-ID kommen täglich automatisch aus dem Impressum — kein Abruf per Klick')}>
-          <Globe className="h-4 w-4" /> {t('Firma aus Internet')}
-        </Button>
-        <Button disabled title={t('LinkedIn-Anreicherung ist noch nicht angebunden')}>
-          <ExternalLink className="h-4 w-4" /> {t('Manager via LinkedIn')}
-        </Button>
-      </div>
     </Panel>
   )
 }

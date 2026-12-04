@@ -63,7 +63,6 @@ const SAME_IN_BOTH = new Set([
   'Minimum {amount}',
   'Name',
   'Organisation',
-  'Manager via LinkedIn',
   'LinkedIn',
   'Position',
   'Region',
