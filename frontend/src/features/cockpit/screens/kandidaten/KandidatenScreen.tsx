@@ -328,9 +328,6 @@ export function KandidatenScreen({
   }, [all, term, byRelevance, sort, skillFilter, withoutCv])
   const noCvCount = all.filter((c) => c.hasCv === false).length
 
-  const avgCompleteness = all.length
-    ? Math.round(all.reduce((s, c) => s + c.completeness, 0) / all.length)
-    : 0
   // The number that matters for the product's own claim: how much of the
   // pool rests on something checkable at all.
   const withEvidence = all.filter((c) => c.verification > 0).length
@@ -372,48 +369,15 @@ export function KandidatenScreen({
           </Panel>
         )}
 
-        {/* Stats strip */}
-        <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2 font-mono text-[13px] text-cockpit-faint">
-          <span>
-            <span className="text-cockpit-text">{all.length}</span> {t('Kandidaten')}
-            {truncated && (
-              <span
-                className="text-gold-300"
-                title={t('Suche und Filter laufen im Browser über die geladenen Zeilen — der Rest ist hier nicht auffindbar.')}
-              >
-                {' '}
-                {t('von {n} geladen', { n: poolTotal })}
-              </span>
-            )}
-          </span>
-          <span>
-            <span className="text-cockpit-text">{rows.length}</span> {t('angezeigt')}
-            {byRelevance && rows.length > 1 && t(' · nach Relevanz')}
-          </span>
-          <span>
-            <span className="text-cockpit-text">{skillOptions.length}</span>{' '}
-            {t('Technologien')}
-          </span>
-          <span>
-            {t('Ø Vollständigkeit')}{' '}
-            <span className={TONE_TEXT[verificationTone(avgCompleteness)]}>
-              {avgCompleteness}%
-            </span>
-          </span>
-          <span
-            title={t('Profile, bei denen mindestens ein Feld gegen eine Quelle geprüft ist — heute kommt das aus dem CV-Import.')}
-            className="cursor-help"
-          >
-            <span
-              className={
-                withEvidence > 0 ? 'text-cockpit-text' : 'text-cockpit-faint'
-              }
-            >
-              {withEvidence}
-            </span>{' '}
-            {t('mit Beleg')}
-          </span>
-        </div>
+        <PoolStats
+          all={all}
+          rows={rows}
+          truncated={truncated}
+          poolTotal={poolTotal}
+          byRelevance={byRelevance}
+          skillOptions={skillOptions}
+          withEvidence={withEvidence}
+        />
 
         {/* Toolbar */}
         <div className="flex flex-wrap items-center gap-3">
@@ -670,6 +634,64 @@ export function KandidatenScreen({
           onCreated={() => setRefreshKey((k) => k + 1)}
         />
       )}
+    </div>
+  )
+}
+
+/** The counts above the pool. ELI-108: no pool-average completeness — it
+ *  told a recruiter nothing; the per-candidate column stays. */
+export function PoolStats({
+  all,
+  rows,
+  truncated,
+  poolTotal,
+  byRelevance,
+  skillOptions,
+  withEvidence,
+}: {
+  all: readonly unknown[]
+  rows: readonly unknown[]
+  truncated: boolean
+  poolTotal: number
+  byRelevance: boolean
+  skillOptions: readonly unknown[]
+  withEvidence: number
+}) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2 font-mono text-[13px] text-cockpit-faint">
+      <span>
+        <span className="text-cockpit-text">{all.length}</span> {t('Kandidaten')}
+        {truncated && (
+          <span
+            className="text-gold-300"
+            title={t('Suche und Filter laufen im Browser über die geladenen Zeilen — der Rest ist hier nicht auffindbar.')}
+          >
+            {' '}
+            {t('von {n} geladen', { n: poolTotal })}
+          </span>
+        )}
+      </span>
+      <span>
+        <span className="text-cockpit-text">{rows.length}</span> {t('angezeigt')}
+        {byRelevance && rows.length > 1 && t(' · nach Relevanz')}
+      </span>
+      <span>
+        <span className="text-cockpit-text">{skillOptions.length}</span>{' '}
+        {t('Technologien')}
+      </span>
+      <span
+        title={t('Profile, bei denen mindestens ein Feld gegen eine Quelle geprüft ist — heute kommt das aus dem CV-Import.')}
+        className="cursor-help"
+      >
+        <span
+          className={
+            withEvidence > 0 ? 'text-cockpit-text' : 'text-cockpit-faint'
+          }
+        >
+          {withEvidence}
+        </span>{' '}
+        {t('mit Beleg')}
+      </span>
     </div>
   )
 }
