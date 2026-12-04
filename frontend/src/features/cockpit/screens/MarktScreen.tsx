@@ -1147,9 +1147,6 @@ export function MarktScreen() {
         <h1 className="text-[44px] font-semibold leading-tight tracking-tight text-cockpit-text">
           {t('Markt')}
         </h1>
-        <p className="mt-2 max-w-2xl text-[16px] leading-relaxed text-cockpit-dim">
-          {t('Wer gerade einstellt — durchsuchbar nach Rolle, Firma und Ort. Der Korpus ist geteilt und wird wöchentlich aktualisiert; was Sie beobachten, bleibt in diesem Workspace.')}
-        </p>
       </header>
 
       <section className="space-y-5">

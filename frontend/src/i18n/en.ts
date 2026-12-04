@@ -1255,7 +1255,6 @@ export const EN: Record<string, string> = {
   'Weitere {n} laden': 'Load {n} more',
   'weniger': 'less',
   'Weniger anzeigen': 'Show less',
-  'Wer gerade einstellt — durchsuchbar nach Rolle, Firma und Ort. Der Korpus ist geteilt und wird wöchentlich aktualisiert; was Sie beobachten, bleibt in diesem Workspace.': 'Who is hiring right now — searchable by role, company and location. The corpus is shared and refreshed weekly; what you watch stays in this workspace.',
   'Wer sucht dieselben Profile': 'Who is hiring the same profiles',
   'Werdegang': 'Career history',
   'Widersprochen': 'Opted out',
