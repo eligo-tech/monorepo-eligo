@@ -84,6 +84,7 @@ const ALLOWED = new Set([
   'E-Mail',
   'Download',
   'Export',
+  'CV',
   'Filter',
   'Section',
   'Freelance',

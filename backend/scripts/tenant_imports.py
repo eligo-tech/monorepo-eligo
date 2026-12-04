@@ -38,6 +38,19 @@ async def main() -> int:
         help="skip the per-candidate / per-manager detail passes (fast, but "
         "skills, phone numbers and notes are exactly what they carry)",
     )
+    parser.add_argument(
+        "--document-budget-mb",
+        type=int,
+        default=500,
+        help="at most this many MB of candidate files per source (ELI-104); "
+        "what is left is fetched by the next requested run",
+    )
+    parser.add_argument(
+        "--document-minutes",
+        type=int,
+        default=10,
+        help="at most this long downloading candidate files per source",
+    )
     args = parser.parse_args()
 
     base = os.environ.get("ELIGO_API_BASE", "").rstrip("/")
@@ -49,7 +62,12 @@ async def main() -> int:
     async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
         response = await client.post(
             f"{base}/tenant-sources/run-imports",
-            params={"limit": args.limit, "with_details": not args.no_details},
+            params={
+                "limit": args.limit,
+                "with_details": not args.no_details,
+                "document_budget_mb": args.document_budget_mb,
+                "document_minutes": args.document_minutes,
+            },
             headers={"Authorization": f"Bearer {token}"},
         )
         if response.status_code >= 400:

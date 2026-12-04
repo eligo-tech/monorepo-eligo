@@ -39,6 +39,8 @@ import html
 import re
 import secrets
 import urllib.parse
+import dataclasses
+from collections.abc import AsyncIterator
 from functools import partial
 
 import httpx
@@ -46,7 +48,9 @@ import httpx
 from app.domain.atsimport.connectors.base import (
     AtsExport,
     Credentials,
+    FetchedDocument,
     SourcedCandidate,
+    SourcedDocument,
     SourcedCompany,
     SourcedJob,
     SourcedManager,
@@ -134,34 +138,44 @@ query candidates($q: String, $size: Int!, $from: Int!, $sort: Sort) {
 """,
 }
 
-#: The per-candidate detail. Probed field by field against the live type rather
-#: than guessed, because introspection is off: each name was asked for on its
-#: own and kept only when the server accepted it.
+#: The per-candidate detail — the query the app's own candidate screen sends
+#: (ELI-104, observed from the running client; introspection is off, so a
+#: field name can only come from watching the app, never from a guess).
 #:
-#: What the source does NOT have is worth recording, because "we hold no phone
-#: numbers" and "we did not ask for them" are different facts about a CRM.
-#: Absent from the Candidate type entirely: phone, linkedin_url, languages,
-#: education, working_experience, motivation, notice_period, availability,
-#: salary of any kind, total_years_experience. The list screens do not hide
-#: them — the API does not expose them.
+#: An earlier note here said phone, languages, education, working experience,
+#: motivation, notice period and salary were "absent from the Candidate
+#: type". That was wrong: they are not flat fields, they live NESTED —
+#: `telephones { … }` (a list, like on managers), `career { … }` (notice
+#: period, salary, languages, relocation, motivation, availability),
+#: `workingExperiences { … }` and `education_history { … }`. Probing for
+#: flat names (`phone`, `languages`) found nothing because there is nothing
+#: flat to find.
+#:
+#: `linkedIn_url` is camel-cased mid-word, as on managers. `attachments` are
+#: the candidate's files; each `url` is downloaded with the same bearer token.
 CANDIDATE_DETAIL_QUERY = """
 query candidate($id: ID!) {
   candidate(id: $id) {
-    id
-    first_name
-    last_name
-    sex
-    name_prefix
-    date_of_birth
-    email
-    xing_url
-    job_title
-    current_company
-    industry
-    employment
-    skills
-    tags
-    address { street zip city country addition }
+    id code first_name last_name sex date_of_birth namePrefix name_prefix
+    job_title industry candidate_source current_company
+    facebook_url linkedIn_url xing_url avatar_path
+    address { street addition zip city country countryCode location }
+    telephones { category number isPrimary }
+    email additional_emails employment
+    career {
+      availability notice_period
+      salary { currentAmount expectedAmount period currency }
+      relocate travel_acceptance languages qualification experience
+      motivation other_info placed placed_end totalYearsOfExperience
+    }
+    status { note }
+    attachments { id name type url isOriginalCV isCV isSendout uploaded_by createdAt }
+    added_by owner
+    opt_in { enabled note changed_by changed_at gdprExpireDate }
+    tags skills deleted deleted_by flowStatus
+    workingExperiences { id jobTitle organization city countryCode startDate endDate description }
+    education_history { id institute degree_name education_level city start_date end_date description }
+    lastContactAt updatedAt
   }
 }
 """
@@ -200,12 +214,14 @@ query manager($id: ID!) {
 
 #: The conversation history. A ROOT query, not a field on Manager — which is why
 #: every `manager { notes }` spelling came back absent. `refId` is the only
-#: required key on NoteSearchInput.
+#: required key on NoteSearchInput. The same query serves CANDIDATES with the
+#: candidate's id as `refId` (ELI-104): their "Candidate Qualification"
+#: entries are the call summaries a recruiter calls transcripts.
 CONTACT_NOTES_QUERY = """
 query contactNotes($payload: NoteSearchInput!) {
   contactNotes(payload: $payload) {
     total
-    notes { id note category createdAt }
+    notes { id note category createdAt owner { name username } }
   }
 }
 """
@@ -375,8 +391,15 @@ def _date_only(value: object) -> str | None:
     return text.split("T")[0] if text else None
 
 
-def parse_candidate_detail(payload: dict) -> SourcedCandidate | None:
-    """One candidate's full record. Pure, like every other parser here."""
+def parse_candidate_detail(
+    payload: dict, notes: list | None = None, *, host: str | None = None
+) -> SourcedCandidate | None:
+    """One candidate's full record. Pure, like every other parser here.
+
+    `host` is the workspace's own instance: an attachment whose URL points
+    anywhere else is dropped, because the download sends the bearer token
+    with it.
+    """
     hit = (payload.get("data") or {}).get("candidate")
     if not hit or not hit.get("id"):
         return None
@@ -385,6 +408,8 @@ def parse_candidate_detail(payload: dict) -> SourcedCandidate | None:
         return None
     address = hit.get("address") or {}
     skills = hit.get("skills") or []
+    career = hit.get("career") if isinstance(hit.get("career"), dict) else {}
+    salary = career.get("salary") if isinstance(career.get("salary"), dict) else {}
     return SourcedCandidate(
         external_id=str(hit["id"]),
         full_name=full,
@@ -407,7 +432,245 @@ def parse_candidate_detail(payload: dict) -> SourcedCandidate | None:
         # reads individual skills. Flattening to a string here would make the
         # hard filter do string search over a sentence.
         skills=[str(x).strip() for x in skills if str(x).strip()],
+        phone=_phone(hit.get("telephones")),
+        linkedin_url=_scalar(hit.get("linkedIn_url")),
+        languages=_languages(career.get("languages")),
+        notice_period=_text(career.get("notice_period")),
+        availability=_text(career.get("availability")),
+        willing_to_relocate=_yes_no(career.get("relocate")),
+        current_salary=_annual(salary, "currentAmount"),
+        salary_expectation=_annual(salary, "expectedAmount"),
+        total_years_experience=_text(career.get("totalYearsOfExperience")),
+        motivation=_text(career.get("motivation")),
+        work_history=_roles(hit.get("workingExperiences")),
+        education=_education(hit.get("education_history")),
+        notes=list(notes or []),
+        documents=parse_attachments(hit.get("attachments"), host=host),
     )
+
+
+# --- the richer candidate detail (ELI-104) ----------------------------------
+#
+# The fields inside `career` were observed as NAMES; not every value type was
+# seen filled. Each reader below accepts the plausible shapes (string, number,
+# list, object) and returns None for anything else: an unreadable value
+# leaves the record's field empty rather than guessing.
+
+
+def _author(owner: object) -> str | None:
+    if isinstance(owner, str):
+        return _scalar(owner)
+    if not isinstance(owner, dict):
+        return None
+    return _scalar(owner.get("name")) or _scalar(owner.get("username"))
+
+
+def _text(value: object) -> str | None:
+    """A free-text field that may come as a string, a number or a list."""
+    if isinstance(value, bool) or isinstance(value, dict):
+        return None
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, (list, tuple)):
+        parts = [p for p in (_text(v) for v in value) if p]
+        return ", ".join(parts) or None
+    return _scalar(value)
+
+
+def _phone(values: object) -> str | None:
+    """The primary number, else the first one. The record has one column."""
+    if not isinstance(values, (list, tuple)):
+        return None
+    numbers = [v for v in values if isinstance(v, dict) and _scalar(v.get("number"))]
+    if not numbers:
+        return None
+    primary = next((v for v in numbers if v.get("isPrimary") is True), numbers[0])
+    return _scalar(primary.get("number"))
+
+
+def _languages(value: object) -> list[str]:
+    """"Deutsch, Englisch" / ["Deutsch"] / [{"language": "Englisch", "level": "C1"}]."""
+    if isinstance(value, str):
+        return [p.strip() for p in re.split(r"[;,]", value) if p.strip()]
+    out: list[str] = []
+    for item in value if isinstance(value, (list, tuple)) else []:
+        if isinstance(item, dict):
+            name = _scalar(item.get("language") or item.get("name") or item.get("lang"))
+            level = _scalar(item.get("level") or item.get("proficiency"))
+            if name:
+                out.append(f"{name} ({level})" if level else name)
+        elif (text := _text(item)) is not None:
+            out.append(text)
+    return out
+
+
+def _yes_no(value: object) -> str | None:
+    """The record spells relocation "ja" / "nein"; anything unclear is None."""
+    if isinstance(value, bool):
+        return "ja" if value else "nein"
+    text = (_text(value) or "").casefold()
+    if text in {"ja", "yes", "true", "y"}:
+        return "ja"
+    if text in {"nein", "no", "false", "n"}:
+        return "nein"
+    return None
+
+
+#: Periods that already mean "per year". A monthly or hourly figure is NOT
+#: converted: ×12 or ×13 is a guess about a contract nobody here has seen,
+#: and a wrong salary is worse than an empty one.
+_ANNUAL = {"", "year", "yearly", "annual", "annually", "jahr", "jährlich", "p.a.", "pa"}
+
+
+def _annual(salary: dict, key: str) -> int | None:
+    amount = salary.get(key)
+    if isinstance(amount, str):
+        digits = re.sub(r"\D", "", re.split(r"[.,]\d{1,2}$", amount.strip())[0])
+        amount = int(digits) if digits else None
+    if isinstance(amount, bool) or not isinstance(amount, (int, float)) or amount <= 0:
+        return None
+    period = (_text(salary.get("period")) or "").casefold()
+    currency = (_text(salary.get("currency")) or "EUR").upper()
+    if period not in _ANNUAL or currency not in {"EUR", "€"}:
+        return None
+    return int(round(amount))
+
+
+def _month_year(value: object) -> str:
+    """2019-03-01T00:00:00.000Z -> 03/2019, the way a CV writes it."""
+    text = _date_only(value) or ""
+    match = re.match(r"^(\d{4})-(\d{2})", text)
+    return f"{match.group(2)}/{match.group(1)}" if match else text
+
+
+def _roles(values: object) -> list[dict]:
+    out = []
+    for v in values if isinstance(values, (list, tuple)) else []:
+        if not isinstance(v, dict):
+            continue
+        title = _scalar(v.get("jobTitle")) or ""
+        company = _scalar(v.get("organization")) or ""
+        if not (title or company):
+            continue
+        description = _scalar(v.get("description"))
+        out.append({
+            "title": title,
+            "company": company,
+            "location": _scalar(v.get("city")) or "",
+            "start_date": _month_year(v.get("startDate")),
+            "end_date": _month_year(v.get("endDate")),
+            "highlights": [description] if description else [],
+        })
+    return out
+
+
+def _education(values: object) -> list[dict]:
+    out = []
+    for v in values if isinstance(values, (list, tuple)) else []:
+        if not isinstance(v, dict):
+            continue
+        degree = _scalar(v.get("degree_name")) or _scalar(v.get("education_level")) or ""
+        institution = _scalar(v.get("institute")) or ""
+        if not (degree or institution):
+            continue
+        out.append({
+            "degree": degree,
+            "institution": institution,
+            "location": _scalar(v.get("city")) or "",
+            "start_date": _month_year(v.get("start_date")),
+            "end_date": _month_year(v.get("end_date")),
+        })
+    return out
+
+
+# --- attachments --------------------------------------------------------------
+#
+# HOW A FILE'S KIND IS DECIDED. aiFind's own `isCV` / `isOriginalCV` flags are
+# unreliable — observed FALSE on a file literally named "CV_….pdf" — so the
+# kind is read from the FILE NAME, first rule that fits:
+#
+#   1. Zeugnis words (Zeugnis, Arbeitszeugnis, Referenz, Reference) → zeugnis
+#   2. certificate words (Zertifikat, Certificate, Bescheinigung, Diplom,
+#      Urkunde) → zertifikat
+#   3. CV words (CV, Vita, Lebenslauf, Resume/Résumé, Curriculum, Profil) → cv
+#   4. a source flag (`isCV` / `isOriginalCV`) is believed when it says YES —
+#      the observed failure is a false "no" → cv
+#   5. otherwise → sonstiges
+#
+# then one rule over the candidate's files together: a candidate with exactly
+# ONE file, and that file a PDF/DOCX/DOC, has that file as their CV whatever
+# it is called — that is what a lone document on a candidate is.
+#
+# Only PDF, DOCX, DOC and TXT are fetched. Any other type (images, archives,
+# spreadsheets) is not downloaded and is counted as skipped ("type").
+
+#: Extension → the content type the file is stored with.
+ALLOWED_TYPES = {
+    "pdf": "application/pdf",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "doc": "application/msword",
+    "txt": "text/plain",
+}
+_READABLE = {"pdf", "docx", "doc"}
+
+_ZEUGNIS = re.compile(r"zeugnis|referenz|reference", re.IGNORECASE)
+_ZERTIFIKAT = re.compile(r"zertifikat|certificate|bescheinigung|diplom|urkunde", re.IGNORECASE)
+_CV = re.compile(
+    r"(?:^|[^a-zäöüß])(?:cv|vita)(?:[^a-zäöüß]|$)|lebenslauf|curriculum|r[eé]sum[eé]|profil",
+    re.IGNORECASE,
+)
+
+
+def extension(filename: str) -> str:
+    name = filename.rsplit("/", 1)[-1]
+    return name.rsplit(".", 1)[-1].casefold() if "." in name else ""
+
+
+def classify_attachment(filename: str, *, flagged_cv: bool = False) -> str:
+    """One file's kind from its name (the rules above)."""
+    if _ZEUGNIS.search(filename):
+        return "zeugnis"
+    if _ZERTIFIKAT.search(filename):
+        return "zertifikat"
+    if _CV.search(filename) or flagged_cv:
+        return "cv"
+    return "sonstiges"
+
+
+def _on_host(url: str, host: str | None) -> bool:
+    parsed = urllib.parse.urlparse(url)
+    return parsed.scheme == "https" and (host is None or parsed.netloc == host)
+
+
+def parse_attachments(values: object, *, host: str | None = None) -> list[SourcedDocument]:
+    """The candidate's files as neutral documents — every one, typed or not.
+
+    A file of a type that is not fetched is KEPT (with `content_type` None),
+    so the run counts it as skipped instead of losing it silently. A file on
+    another host is dropped (see `parse_candidate_detail`).
+    """
+    docs: list[SourcedDocument] = []
+    for v in values if isinstance(values, (list, tuple)) else []:
+        if not isinstance(v, dict) or not v.get("id"):
+            continue
+        name = _scalar(v.get("name")) or ""
+        url = _scalar(v.get("url")) or ""
+        if not name or not url or not _on_host(url, host):
+            continue
+        flagged = v.get("isCV") is True or v.get("isOriginalCV") is True
+        docs.append(
+            SourcedDocument(
+                external_id=str(v["id"]),
+                filename=name[:300],
+                url=url,
+                kind=classify_attachment(name, flagged_cv=flagged),
+                content_type=ALLOWED_TYPES.get(extension(name)),
+                created_at=_scalar(v.get("createdAt")),
+            )
+        )
+    if len(docs) == 1 and extension(docs[0].filename) in _READABLE and docs[0].kind == "sonstiges":
+        docs = [dataclasses.replace(docs[0], kind="cv")]
+    return docs
 
 
 
@@ -496,6 +759,7 @@ def parse_notes(payload: dict) -> list[SourcedNote]:
                 category=_scalar(note.get("category")),
                 text=text,
                 created_at=_scalar(note.get("createdAt")),
+                author=_author(note.get("owner")),
             )
         )
     return out
@@ -624,13 +888,14 @@ async def fetch_all(
 async def fetch_candidate_details(
     client: httpx.AsyncClient,
     *,
-    token: str,
+    token: "str | _Auth",
     external_ids: list[str],
     graphql_url: str,
     concurrency: int = 4,
     on_progress=None,
+    with_notes: bool = True,
 ) -> list[SourcedCandidate]:
-    """One detail call per candidate, paced.
+    """One detail call per candidate (plus one for their notes), paced.
 
     The source has no bulk detail query — the list returns six fields and
     everything else needs `candidate(id:)`. That is 391 requests against someone
@@ -643,24 +908,36 @@ async def fetch_candidate_details(
     """
     semaphore = asyncio.Semaphore(concurrency)
     results: list[SourcedCandidate] = []
+    host = urllib.parse.urlparse(graphql_url).netloc
 
     async def one(external_id: str) -> None:
         async with semaphore:
             try:
-                response = await client.post(
-                    graphql_url,
-                    headers={"authorization": f"Bearer {token}"},
-                    json={
-                        "operationName": "candidate",
-                        "query": CANDIDATE_DETAIL_QUERY,
-                        "variables": {"id": external_id},
-                    },
-                )
+                response = await _post(client, token, graphql_url, {
+                    "operationName": "candidate",
+                    "query": CANDIDATE_DETAIL_QUERY,
+                    "variables": {"id": external_id},
+                })
                 response.raise_for_status()
                 body = response.json()
                 if body.get("errors"):
                     return
-                record = parse_candidate_detail(body)
+                notes: list[SourcedNote] = []
+                if with_notes:
+                    # ELI-104: the candidate's own history — the qualification
+                    # call summaries live here, not on the candidate type.
+                    try:
+                        answer = await _post(client, token, graphql_url, {
+                            "operationName": "contactNotes",
+                            "query": CONTACT_NOTES_QUERY,
+                            "variables": {"payload": {"refId": external_id}},
+                        })
+                        if answer.status_code == 200:
+                            notes = parse_notes(answer.json())
+                    except Exception:
+                        # The person is worth importing even without the history.
+                        notes = []
+                record = parse_candidate_detail(body, notes, host=host)
                 if record is not None:
                     results.append(record)
             except Exception:
@@ -671,6 +948,150 @@ async def fetch_candidate_details(
 
     await asyncio.gather(*(one(i) for i in external_ids))
     return results
+
+
+class _Auth:
+    """The bearer token for one run, renewed by logging in again on a 401.
+
+    A full run is a few thousand calls over many minutes, and an access token
+    is short-lived by design. Before this, one token served the whole run and
+    an expiry part-way through turned every later detail call into a silent
+    skip — the record kept its list fields and looked complete.
+    """
+
+    def __init__(self, client: httpx.AsyncClient, *, login) -> None:
+        self._client = client
+        self._login = login
+        self._lock = asyncio.Lock()
+        self.token: str | None = None
+        self.generation = 0
+
+    async def renew(self, seen: int | None = None) -> None:
+        async with self._lock:
+            # Several requests may see the same expiry; one login serves all.
+            if seen is not None and seen != self.generation:
+                return
+            self.token = await self._login(self._client)
+            self.generation += 1
+
+
+async def _send(
+    client: httpx.AsyncClient, token: "str | _Auth", method: str, url: str, **kwargs
+) -> httpx.Response:
+    """One request with the run's bearer token; one re-login on a 401."""
+    if isinstance(token, str):
+        return await client.request(
+            method, url, headers={"authorization": f"Bearer {token}", **kwargs.pop("headers", {})}, **kwargs
+        )
+    extra = kwargs.pop("headers", {})
+    seen = token.generation
+    response = await client.request(
+        method, url, headers={"authorization": f"Bearer {token.token}", **extra}, **kwargs
+    )
+    if response.status_code == 401:
+        await token.renew(seen)
+        response = await client.request(
+            method, url, headers={"authorization": f"Bearer {token.token}", **extra}, **kwargs
+        )
+    return response
+
+
+async def _post(client: httpx.AsyncClient, token: "str | _Auth", url: str, payload: dict) -> httpx.Response:
+    return await _send(client, token, "POST", url, json=payload)
+
+
+#: Per file. A CV is well under a megabyte; a 15 MB "CV" is a scan of a
+#: whole application folder and would cost disk out of proportion.
+MAX_FILE_BYTES = 15 * 1024 * 1024
+#: Seconds between two downloads — a guest on someone else's production.
+DOWNLOAD_PAUSE = 0.2
+
+#: What the first bytes of each stored type must be. A login page or an
+#: error document served with status 200 must not be stored as a CV.
+_MAGIC = {
+    "application/pdf": (b"%PDF",),
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": (b"PK\x03\x04",),
+    "application/msword": (b"\xd0\xcf\x11\xe0",),
+}
+
+
+def check_content(document: SourcedDocument, content: bytes) -> str | None:
+    """None when the bytes are what the name says, else the skip reason."""
+    if not content:
+        return "empty"
+    if len(content) > MAX_FILE_BYTES:
+        return "too_large"
+    expected = document.content_type
+    if expected == "text/plain":
+        head = content[:2048].lower()
+        if b"<html" in head or b"<!doctype" in head or b"\x00" in head:
+            return "content_mismatch"
+        return None
+    if not any(content.startswith(m) for m in _MAGIC.get(expected or "", ())):
+        return "content_mismatch"
+    return None
+
+
+async def download_documents(
+    client: httpx.AsyncClient,
+    token: "str | _Auth",
+    documents: list[SourcedDocument],
+    *,
+    pause: float = DOWNLOAD_PAUSE,
+) -> AsyncIterator[FetchedDocument]:
+    """Each document in turn, streamed with a size cap, never in parallel.
+
+    The download is the app's own: `GET <url>` with the GraphQL bearer token.
+    Every failure is a counted reason on that one file, never the run's end.
+    """
+    for i, doc in enumerate(documents):
+        if doc.content_type is None:
+            yield FetchedDocument(document=doc, skipped="type")
+            continue
+        if i and pause:
+            await asyncio.sleep(pause)
+        try:
+            content, reason = await _get_capped(client, token, doc.url)
+        except httpx.HTTPError as exc:
+            yield FetchedDocument(document=doc, skipped=f"error_{type(exc).__name__}")
+            continue
+        reason = reason or check_content(doc, content or b"")
+        if reason:
+            yield FetchedDocument(document=doc, skipped=reason)
+            continue
+        yield FetchedDocument(document=doc, content=content, content_type=doc.content_type)
+
+
+async def _get_capped(
+    client: httpx.AsyncClient, token: "str | _Auth", url: str
+) -> tuple[bytes | None, str | None]:
+    """Stream one file, giving up past `MAX_FILE_BYTES` without holding more."""
+    for attempt in (0, 1):
+        auth = token if isinstance(token, _Auth) else None
+        seen = auth.generation if auth else None
+        bearer = auth.token if auth else token
+        expired = False
+        async with client.stream(
+            "GET", url, headers={"authorization": f"Bearer {bearer}", "accept": "*/*"}
+        ) as response:
+            if response.status_code == 401 and auth is not None and attempt == 0:
+                expired = True
+            elif response.status_code != 200:
+                return None, f"http_{response.status_code}"
+            else:
+                declared = response.headers.get("content-length", "")
+                if declared.isdigit() and int(declared) > MAX_FILE_BYTES:
+                    return None, "too_large"
+                chunks, size = [], 0
+                async for chunk in response.aiter_bytes():
+                    size += len(chunk)
+                    if size > MAX_FILE_BYTES:
+                        return None, "too_large"
+                    chunks.append(chunk)
+                return b"".join(chunks), None
+        if expired:
+            await auth.renew(seen)
+    return None, "http_401"
 
 async def fetch_manager_details(
     client: httpx.AsyncClient,
@@ -696,15 +1117,11 @@ async def fetch_manager_details(
     async def one(external_id: str) -> None:
         async with semaphore:
             try:
-                detail = await client.post(
-                    graphql_url,
-                    headers={"authorization": f"Bearer {token}"},
-                    json={
-                        "operationName": "manager",
-                        "query": MANAGER_DETAIL_QUERY,
-                        "variables": {"id": external_id},
-                    },
-                )
+                detail = await _post(client, token, graphql_url, {
+                    "operationName": "manager",
+                    "query": MANAGER_DETAIL_QUERY,
+                    "variables": {"id": external_id},
+                })
                 detail.raise_for_status()
                 body = detail.json()
                 if body.get("errors"):
@@ -713,15 +1130,11 @@ async def fetch_manager_details(
                 notes: list[SourcedNote] = []
                 if with_notes:
                     try:
-                        response = await client.post(
-                            graphql_url,
-                            headers={"authorization": f"Bearer {token}"},
-                            json={
-                                "operationName": "contactNotes",
-                                "query": CONTACT_NOTES_QUERY,
-                                "variables": {"payload": {"refId": external_id}},
-                            },
-                        )
+                        response = await _post(client, token, graphql_url, {
+                            "operationName": "contactNotes",
+                            "query": CONTACT_NOTES_QUERY,
+                            "variables": {"payload": {"refId": external_id}},
+                        })
                         if response.status_code == 200:
                             notes = parse_notes(response.json())
                     except Exception:
@@ -764,14 +1177,9 @@ class AiFindConnector:
         # "Login abgelehnt".
         issuer, redirect_uri, graphql_url = endpoints(credentials.config)
         async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
-            token = await fetch_access_token(
-                client,
-                username=credentials.username,
-                password=credentials.secret,
-                issuer=issuer,
-                redirect_uri=redirect_uri,
-            )
-            fetch_one = partial(fetch_all, client, token=token, graphql_url=graphql_url)
+            auth = self._auth(client, credentials)
+            await auth.renew()
+            fetch_one = partial(fetch_all, client, token=auth.token, graphql_url=graphql_url)
             export = AtsExport(
                 companies=await fetch_one(operation="companies"),
                 managers=await fetch_one(operation="managers"),
@@ -784,7 +1192,7 @@ class AiFindConnector:
             # Keep the list record for anyone a detail call lost, so a partial
             # detail pass never shrinks the import.
             detailed = await fetch_manager_details(
-                client, token=token, graphql_url=graphql_url,
+                client, token=auth, graphql_url=graphql_url,
                 external_ids=[m.external_id for m in export.managers],
             )
             by_manager = {m.external_id: m for m in export.managers}
@@ -792,10 +1200,45 @@ class AiFindConnector:
             export.managers = list(by_manager.values())
 
             detailed_candidates = await fetch_candidate_details(
-                client, token=token, graphql_url=graphql_url,
+                client, token=auth, graphql_url=graphql_url,
                 external_ids=[c.external_id for c in export.candidates],
             )
             by_candidate = {c.external_id: c for c in export.candidates}
             by_candidate.update({c.external_id: c for c in detailed_candidates})
             export.candidates = list(by_candidate.values())
         return export
+
+    @staticmethod
+    def _auth(client: httpx.AsyncClient, credentials: Credentials) -> _Auth:
+        issuer, redirect_uri, _ = endpoints(credentials.config)
+        return _Auth(client, login=partial(
+            fetch_access_token,
+            username=credentials.username,
+            password=credentials.secret,
+            issuer=issuer,
+            redirect_uri=redirect_uri,
+        ))
+
+    async def iter_documents(
+        self, credentials: Credentials, documents: list[SourcedDocument]
+    ) -> AsyncIterator[FetchedDocument]:
+        """The files behind `SourcedCandidate.documents` (ELI-104).
+
+        Its own login, because it runs after the import has been written —
+        minutes after `fetch` — and a token from then is not one to rely on.
+        Only URLs on the workspace's own instance are requested: the bearer
+        token goes with every one.
+        """
+        if not credentials.username or not credentials.secret:
+            raise ValueError("aiFind benötigt E-Mail und Passwort")
+        _, _, graphql_url = endpoints(credentials.config)
+        host = urllib.parse.urlparse(graphql_url).netloc
+        async with httpx.AsyncClient(timeout=120, follow_redirects=True) as client:
+            auth = self._auth(client, credentials)
+            await auth.renew()
+            own = [d for d in documents if _on_host(d.url, host)]
+            for doc in documents:
+                if doc not in own:
+                    yield FetchedDocument(document=doc, skipped="foreign_host")
+            async for fetched in download_documents(client, auth, own):
+                yield fetched

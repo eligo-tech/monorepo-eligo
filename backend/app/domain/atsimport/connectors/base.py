@@ -25,6 +25,7 @@ able to tell which system a row came from except by reading its `source`.
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import AsyncIterator
 from typing import Literal, Protocol, runtime_checkable
 
 
@@ -36,6 +37,31 @@ class SourcedNote:
     category: str | None
     text: str
     created_at: str | None
+    #: Who wrote it in the source, as the source names them ("Anna Muster").
+    #: A display name, never an account here: the person may not be a user.
+    author: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class SourcedDocument:
+    """A file the source holds for a candidate — metadata only, no bytes.
+
+    The bytes are fetched afterwards by `DocumentSource.iter_documents`, one
+    at a time, so a book of several hundred CVs never sits in memory at once
+    and a run can stop at a byte budget between two files.
+
+    `kind` is the connector's reading of what the file is (a `DocumentKind`
+    value): the vendor's own flags may be unreliable, and saying what a file
+    is in neutral terms is the connector's job, not the importer's.
+    """
+
+    external_id: str
+    filename: str
+    url: str
+    kind: str
+    #: Derived from the file name; the download re-checks the bytes.
+    content_type: str | None = None
+    created_at: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -107,6 +133,27 @@ class SourcedCandidate:
     city: str | None = None
     country: str | None = None
     skills: list[str] = dataclasses.field(default_factory=list)
+    # --- the richer detail (ELI-104). Every field optional: a source that
+    # does not have one leaves the record's value alone.
+    phone: str | None = None
+    linkedin_url: str | None = None
+    languages: list[str] = dataclasses.field(default_factory=list)
+    notice_period: str | None = None
+    availability: str | None = None
+    #: "ja" | "nein", the record's spelling.
+    willing_to_relocate: str | None = None
+    current_salary: int | None = None
+    salary_expectation: int | None = None
+    total_years_experience: str | None = None
+    motivation: str | None = None
+    #: Structured roles in the record's `work_history` shape
+    #: (title, company, location, start_date, end_date, highlights).
+    work_history: list[dict] = dataclasses.field(default_factory=list)
+    #: Structured entries in the record's `education` shape
+    #: (degree, institution, location, start_date, end_date).
+    education: list[dict] = dataclasses.field(default_factory=list)
+    notes: list[SourcedNote] = dataclasses.field(default_factory=list)
+    documents: list[SourcedDocument] = dataclasses.field(default_factory=list)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -218,4 +265,32 @@ class AtsConnector(AtsSource, Protocol):
         self, credentials: Credentials, *, with_details: bool = True
     ) -> AtsExport:
         """Read the account. `with_details=False` skips the slow per-row pass."""
+        ...
+
+
+@dataclasses.dataclass(frozen=True)
+class FetchedDocument:
+    """One answer of `DocumentSource.iter_documents`: the bytes, or why not."""
+
+    document: SourcedDocument
+    content: bytes | None = None
+    content_type: str | None = None
+    #: Set when `content` is None — a short reason code that is COUNTED in
+    #: the import summary ("too_large", "type", "http_404", …), never a name.
+    skipped: str | None = None
+
+
+@runtime_checkable
+class DocumentSource(Protocol):
+    """A connector that can also hand over the files behind its records.
+
+    Optional, like `config_needs`: a source without files simply does not
+    implement it, and the runner checks with `isinstance`. The runner calls
+    it only inside a run a workspace asked for — never on its own.
+    """
+
+    def iter_documents(
+        self, credentials: Credentials, documents: list[SourcedDocument]
+    ) -> AsyncIterator[FetchedDocument]:
+        """Download each document in turn (paced). The caller may stop early."""
         ...

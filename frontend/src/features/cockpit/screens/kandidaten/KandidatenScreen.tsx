@@ -230,6 +230,8 @@ export function KandidatenScreen({
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SortKey>('created')
   const [skillFilter, setSkillFilter] = useState<Set<string>>(new Set())
+  // ELI-104: only the people no CV is stored for — the ones to chase.
+  const [withoutCv, setWithoutCv] = useState(false)
   const [selected, setSelected] = useState<Candidate | null>(null)
   const { data, loading, error } = useAsync(() => api.candidatesPage(), [refreshKey], {
     // A refresh nobody asked for must not blank the pool — see AsyncOptions.
@@ -313,6 +315,7 @@ export function KandidatenScreen({
         return [...skillFilter].every((s) => have.has(s.toLowerCase()))
       })
     }
+    if (withoutCv) out = out.filter((c) => c.hasCv === false)
     const sorted = [...out]
     if (sort === 'name') sorted.sort((a, b) => a.name.localeCompare(b.name, 'de'))
     else if (sort === 'verification')
@@ -322,7 +325,8 @@ export function KandidatenScreen({
     else if (!byRelevance)
       sorted.sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
     return sorted
-  }, [all, term, byRelevance, sort, skillFilter])
+  }, [all, term, byRelevance, sort, skillFilter, withoutCv])
+  const noCvCount = all.filter((c) => c.hasCv === false).length
 
   const avgCompleteness = all.length
     ? Math.round(all.reduce((s, c) => s + c.completeness, 0) / all.length)
@@ -446,6 +450,16 @@ export function KandidatenScreen({
             onClear={() => setSkillFilter(new Set())}
           />
 
+          <Button
+            onClick={() => setWithoutCv((v) => !v)}
+            title={t('Nur Kandidaten, zu denen kein CV gespeichert ist')}
+            className={withoutCv ? 'border-gold-600 text-gold-300' : undefined}
+          >
+            {withoutCv && <Check className="h-4 w-4" />}
+            {t('ohne CV')}
+            <span className="font-mono text-[12px] text-cockpit-faint">{noCvCount}</span>
+          </Button>
+
           <Button onClick={() => exportCsv(rows)} disabled={rows.length === 0}>
             <Download className="h-4 w-4" /> Export
           </Button>
@@ -493,13 +507,15 @@ export function KandidatenScreen({
               {query ? t(' für „{query}”', { query }) : ''}
               {skillFilter.size > 0
                 ? t(' mit {skills}', { skills: [...skillFilter].join(', ') })
-                : ''}.
-              {(query || skillFilter.size > 0) && (
+                : ''}
+              {withoutCv ? t(' ohne CV') : ''}.
+              {(query || skillFilter.size > 0 || withoutCv) && (
                 <button
                   type="button"
                   onClick={() => {
                     setQuery('')
                     setSkillFilter(new Set())
+                    setWithoutCv(false)
                   }}
                   className="ml-2 font-mono text-[12px] text-mint-300 transition-colors hover:text-cockpit-text"
                 >
@@ -531,6 +547,24 @@ export function KandidatenScreen({
                   <span className="truncate font-semibold leading-tight text-cockpit-text">
                     {c.name}
                   </span>
+                  {/* ELI-104: whether a CV file is stored. Nothing when the
+                      list did not say — absent is not "no CV". */}
+                  {c.hasCv === true && (
+                    <span
+                      title={t('Ein CV ist gespeichert')}
+                      className="shrink-0 rounded border border-mint-700 bg-mint-800/40 px-1.5 font-mono text-[11px] leading-5 text-mint-400"
+                    >
+                      CV
+                    </span>
+                  )}
+                  {c.hasCv === false && (
+                    <span
+                      title={t('Kein CV gespeichert')}
+                      className="shrink-0 whitespace-nowrap font-mono text-[11px] leading-5 text-cockpit-faint"
+                    >
+                      {t('kein CV')}
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center">

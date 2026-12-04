@@ -9,9 +9,10 @@ swap to object storage (the canonical design) by moving `content` to an URL.
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 
-from sqlalchemy import ForeignKey, Integer, LargeBinary, String
+from sqlalchemy import DateTime, ForeignKey, Integer, LargeBinary, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -38,3 +39,13 @@ class CandidateDocument(Base, IDMixin, TenantMixin, TimestampMixin):
     )
     byte_size: Mapped[int] = mapped_column(Integer, nullable=False)
     content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    #: ELI-104: the source system and its own id for the file, when an ATS
+    #: import stored it — so a second run skips what it already holds without
+    #: downloading it again. NULL for every file a person uploaded.
+    external_source: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    external_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    #: ELI-104: when the CV-parse batch read this imported file (whatever it
+    #: found). NULL = not read yet; the batch picks those up and nothing else.
+    extracted_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

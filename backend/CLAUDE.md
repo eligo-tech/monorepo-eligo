@@ -524,6 +524,28 @@ Three domain facts worth knowing before you add a field:
   output and how two systems can feed one workspace without colliding. Adding
   one = a module plus a line in the factory; nothing else changes, including
   the settings screen.
+  ELI-104 (one-off aiFind migration): a FULL requested run also reads each
+  candidate's `telephones`/`career`/`workingExperiences`/`education_history`,
+  their notes (`contactNotes` with the candidate id → `manager_interactions`
+  with `candidate_id`, raw category, `actor_name` = source author) and their
+  files. Candidate fields are only FILLED where empty — an import never
+  overwrites a recruiter's value. Files come after the records
+  (`atsimport/documents.py`, optional `DocumentSource.iter_documents`): only
+  onto a live candidate held under that source id, never twice
+  (`candidate_documents.external_source/external_id`, migration 0090),
+  PDF/DOCX/DOC/TXT ≤ 15 MB with a magic-byte check, token only to the own
+  host, committed per file, stopped by `document_budget_mb` /
+  `document_minutes` (run-imports query, workflow_dispatch inputs) — the
+  next requested run continues. Kind by FILE NAME (aiFind's `isCV` is
+  unreliable): Zeugnis → Zertifikat → CV words → source YES-flag → sonstiges;
+  a lone PDF/DOC(X) is the CV. `GET /candidates` carries `has_cv` (list only).
+  Imported CVs are read by `documents/cv_batch.py` through the machine-only
+  `POST /candidates/maintenance/parse-imported-cvs` — MANUAL
+  (`cv-parse.yml`, workflow_dispatch, no schedule), each CV once
+  (`candidate_documents.extracted_at`), ~1 s apart. Grounded value + EMPTY
+  field → `verify_and_commit` (receipts; low confidence → review); another
+  value already there or not in the text → an `enrichment_records` review
+  row, never a write. No LLM (heuristic extractor) → nothing read or marked.
 - **`companies/merge.py`** (ELI-79) "Unternehmen zusammenführen":
   `GET|POST /companies/{id}/merge-into/{target_id}` (preview · merge). One
   transaction: `managers.company_id`, `jobs.client_company_id` and

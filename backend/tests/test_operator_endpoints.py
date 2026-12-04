@@ -74,6 +74,9 @@ DECLARED_OPERATOR_ROUTES: set[tuple[str, str]] = {
     # ELI-72: erases candidates archived more than 180 days ago, in every
     # workspace — the 6-month promise of "Kandidat löschen".
     ("POST", "/candidates/maintenance/purge-archived"),
+    # ELI-104: reads imported CVs with the LLM in every workspace — manual,
+    # machine-only (cv-parse.yml, workflow_dispatch).
+    ("POST", "/candidates/maintenance/parse-imported-cvs"),
 }
 
 _TOKEN = "t" * 44

@@ -51,7 +51,12 @@ async def list_candidates(
     response.headers["X-Total-Count"] = str(
         await service.count_candidates(db, tenant_id=tenant_id)
     )
-    return [CandidateRead.model_validate(r) for r in rows]
+    # ELI-104: the "CV" / "kein CV" mark — ids only, never a file's bytes.
+    with_cv = await documents_service.candidates_with_cv(db, tenant_id=tenant_id)
+    return [
+        CandidateRead.model_validate(r).model_copy(update={"has_cv": r.id in with_cv})
+        for r in rows
+    ]
 
 
 @router.get("/competing-employers", response_model=list[CompetingEmployerRead])
@@ -83,6 +88,25 @@ async def purge_archived(_: uuid.UUID = Depends(get_ingest_tenant)) -> dict[str,
     Declared before `/{candidate_id}` routes, like every literal path here.
     """
     return await archive.purge_all_workspaces()
+
+
+@router.post("/maintenance/parse-imported-cvs")
+async def parse_imported_cvs(
+    limit: int = Query(default=25, ge=1, le=200),
+    _: uuid.UUID = Depends(get_ingest_tenant),
+) -> dict:
+    """ELI-104: read up to `limit` CVs an ATS import stored and nobody has
+    read yet, in every workspace — grounded values fill EMPTY fields through
+    `verify_and_commit`, everything else becomes a review item.
+
+    MACHINE ONLY and MANUAL: `.github/workflows/cv-parse.yml` has no
+    schedule, an operator starts it after the import (declared in
+    `tests/test_operator_endpoints.py`). Without an LLM provider it reads
+    nothing and says `no_llm`.
+    """
+    from app.domain.documents import cv_batch
+
+    return await cv_batch.run_all_workspaces(limit=limit)
 
 
 @router.post("/{candidate_id}/archive", response_model=CandidateRead)

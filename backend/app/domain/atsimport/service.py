@@ -78,6 +78,8 @@ class ImportSummary:
     #: ELI-72: people the source still has whom this workspace deleted
     #: (archived, erased after 180 days). Skipped and counted, never named.
     candidates_archived: int = 0
+    #: ELI-104: notes filed against candidates (their call summaries).
+    candidate_notes_created: int = 0
 
     def as_dict(self) -> dict[str, int]:
         return dataclasses.asdict(self)
@@ -388,6 +390,7 @@ async def _import_export(
         )).all()
         if e and e.strip()
     }
+    candidate_by_external: dict[str, Candidate] = {}
     for record in candidates or []:
         row = existing_candidates.get(record.external_id)
         if (row is not None and row.archived_at is not None) or (
@@ -434,6 +437,19 @@ async def _import_export(
                 p for p in (record.city, record.country) if p
             )
             or None,
+            # ELI-104: the richer detail (telephones, career, roles, education).
+            "phone": _fit(record.phone, 50),
+            "linkedin_url": _fit(record.linkedin_url, 300),
+            "languages": list(record.languages) or None,
+            "notice_period": _fit(record.notice_period, 80),
+            "availability": _fit(record.availability, 80),
+            "willing_to_relocate": _fit(record.willing_to_relocate, 10),
+            "current_salary": record.current_salary,
+            "salary_expectation": record.salary_expectation,
+            "total_years_experience": _fit(record.total_years_experience, 40),
+            "motivation": record.motivation,
+            "work_history": [dict(r) for r in record.work_history] or None,
+            "education": [dict(e) for e in record.education] or None,
         }
         if row is None:
             row = Candidate(
@@ -441,22 +457,26 @@ async def _import_export(
                 external_id=record.external_id,
                 external_source=source,
                 skills=list(record.skills),
-                **{k: v for k, v in fields.items() if v is not None},
+                **{k: v for k, v in fields.items() if not _empty(v)},
             )
             session.add(row)
             summary.candidates_created += 1
         else:
             changed = False
             for attr, value in fields.items():
-                # Absent in the source is not "delete what we have": a detail
-                # call that failed would otherwise blank a good record.
-                if value is not None and getattr(row, attr) != value:
+                # ELI-104: an import FILLS what is empty and never overwrites.
+                # The workspace has worked on these people since they first
+                # came over — a corrected address or title is the recruiter's,
+                # and the source's older value must not undo it. Absent in the
+                # source is likewise not "delete what we have".
+                if not _empty(value) and _empty(getattr(row, attr)):
                     setattr(row, attr, value)
                     changed = True
-            if record.skills and list(row.skills or []) != list(record.skills):
+            if record.skills and not row.skills:
                 row.skills = list(record.skills)
                 changed = True
             summary.candidates_updated += int(changed)
+        candidate_by_external[record.external_id] = row
 
         # Completeness moves with every import; the verified share does not
         # (an import is a claim, not a check) — but both are recomputed from
@@ -466,5 +486,51 @@ async def _import_export(
             session, tenant_id=tenant_id, candidate=row
         )
 
+    # --- the candidates' own history (ELI-104) ------------------------------
+    # The same table and the same idempotency as the managers' notes above:
+    # `manager_id` empty, `candidate_id` set — what the candidate note
+    # composer writes. Only people this run kept: an archived or suppressed
+    # person has no row here, so nothing is filed against them.
+    for record in candidates or []:
+        row = candidate_by_external.get(record.external_id)
+        if row is None:
+            continue
+        for note in record.notes:
+            if note.external_id in existing_notes:
+                continue
+            interaction = ManagerInteraction(
+                tenant_id=tenant_id,
+                manager_id=None,
+                candidate_id=row.id,
+                # The source's own word ("Candidate Qualification"), kept
+                # verbatim like the managers' notes: filters derive their
+                # spellings from `normalise_interaction_type`.
+                interaction_type=(note.category or "note")[:30],
+                occurred_at=_as_datetime(note.created_at) or dt.datetime.now(dt.UTC),
+                summary=note.text,
+                external_id=note.external_id,
+                external_source=source,
+                # Who wrote it in the source — a name, not an account here, so
+                # no `actor_user_id`: Tracking reads it as "Nicht zugeordnet".
+                actor_name=_fit(note.author, 160),
+            )
+            session.add(interaction)
+            existing_notes[note.external_id] = interaction
+            summary.candidate_notes_created += 1
+
     await session.commit()
     return summary
+
+
+def _empty(value: object) -> bool:
+    return value is None or value == "" or value == [] or value == {}
+
+
+def _fit(value: str | None, length: int) -> str | None:
+    """A source value cut to its column. A longer one is cut, not refused —
+    the column is a display field, and the whole import must not fail on one
+    person's unusually long notice period."""
+    if value is None:
+        return None
+    text = value.strip()
+    return text[:length] or None

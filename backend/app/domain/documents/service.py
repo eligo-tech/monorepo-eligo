@@ -597,6 +597,25 @@ async def get_latest_document(
     return result.scalar_one_or_none()
 
 
+async def candidates_with_cv(
+    session: AsyncSession, *, tenant_id: uuid.UUID
+) -> set[uuid.UUID]:
+    """Which of this workspace's candidates have at least one CV stored.
+
+    One query over two narrow columns (`candidate_id`, `kind`) — the list
+    asks for every row at once, and must never pull a file's bytes for it.
+    """
+    rows = await session.scalars(
+        select(CandidateDocument.candidate_id)
+        .where(
+            CandidateDocument.tenant_id == tenant_id,
+            CandidateDocument.kind == DocumentKind.CV.value,
+        )
+        .distinct()
+    )
+    return set(rows.all())
+
+
 async def list_documents(
     session: AsyncSession, *, tenant_id: uuid.UUID, candidate_id: uuid.UUID
 ) -> list[CandidateDocument]:
