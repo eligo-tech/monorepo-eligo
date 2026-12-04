@@ -17,6 +17,12 @@ dependencies = [
     # Reading an .xlsx a customer exported from their old system.
     "openpyxl>=3.1",
     "fastapi>=0.111",
+    # Capped, not pinned: opentelemetry-api 1.46.0 (2026-12-04) breaks
+    # fastapi 0.165.1's request telemetry — `get_logger()` is called with
+    # arguments 1.46 no longer takes, and every route answers with a
+    # TypeError. The unlocked 3.11 canary caught it on the day; the lock was
+    # still on 1.45.1. Lift the cap once a fastapi release supports 1.46.
+    "opentelemetry-api<1.46",
     "uvicorn[standard]>=0.30",
     "pydantic>=2.7",
     "pydantic-settings>=2.3",

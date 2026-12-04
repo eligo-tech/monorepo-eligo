@@ -94,6 +94,7 @@ openpyxl==3.1.5
     # via eligolabs-backend (pyproject.toml)
 opentelemetry-api==1.45.1
     # via
+    #   eligolabs-backend (pyproject.toml)
     #   fastapi
     #   mcp
 pgvector==0.5.1
