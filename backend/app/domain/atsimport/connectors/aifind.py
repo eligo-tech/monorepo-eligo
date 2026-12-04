@@ -40,6 +40,7 @@ import re
 import secrets
 import urllib.parse
 import dataclasses
+import datetime as dt
 from collections.abc import AsyncIterator
 from functools import partial
 
@@ -597,9 +598,11 @@ def _education(values: object) -> list[dict]:
 #      the observed failure is a false "no" → cv
 #   5. otherwise → sonstiges
 #
-# then one rule over the candidate's files together: a candidate with exactly
-# ONE file, and that file a PDF/DOCX/DOC, has that file as their CV whatever
-# it is called — that is what a lone document on a candidate is.
+# then one rule over the candidate's files together (ELI-104, "the newest CV
+# for each"): EXACTLY ONE CV per candidate — the newest file the rules above
+# call a CV; when none is, the newest PDF/DOCX/DOC that is not a Zeugnis or
+# Zertifikat. Older CVs are kept as `sonstiges`, so the labelled, read CV is
+# always the current one (`_one_cv`).
 #
 # Only PDF, DOCX, DOC and TXT are fetched. Any other type (images, archives,
 # spreadsheets) is not downloaded and is counted as skipped ("type").
@@ -668,9 +671,50 @@ def parse_attachments(values: object, *, host: str | None = None) -> list[Source
                 created_at=_scalar(v.get("createdAt")),
             )
         )
-    if len(docs) == 1 and extension(docs[0].filename) in _READABLE and docs[0].kind == "sonstiges":
-        docs = [dataclasses.replace(docs[0], kind="cv")]
-    return docs
+    return _one_cv(docs)
+
+
+def _when(value: str | None) -> float:
+    """A sortable time from aiFind's `createdAt` (ISO string or epoch ms).
+    Unknown → -inf, so a dated file always counts as newer."""
+    if not value:
+        return float("-inf")
+    text = value.strip()
+    if text.isdigit():
+        n = float(text)
+        return n / 1000 if n > 1e11 else n
+    try:
+        return dt.datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return float("-inf")
+
+
+def _one_cv(docs: list[SourcedDocument]) -> list[SourcedDocument]:
+    """ELI-104: exactly ONE CV per candidate — the newest.
+
+    The newest file named like a CV is the CV; when no file is named like
+    one, the newest readable document that is not a Zeugnis/Zertifikat is.
+    Every other CV-ish file is kept, as `sonstiges`, so the CV that is
+    labelled and read is always the current one. Equal or missing dates keep
+    the source's order (first listed wins).
+    """
+    if not docs:
+        return docs
+    order = {id(d): i for i, d in enumerate(docs)}
+
+    def newest(pool: list[SourcedDocument]) -> SourcedDocument | None:
+        return max(pool, key=lambda d: (_when(d.created_at), -order[id(d)]), default=None)
+
+    named = [d for d in docs if d.kind == "cv"]
+    chosen = newest(named) or newest(
+        [d for d in docs if d.kind == "sonstiges" and extension(d.filename) in _READABLE]
+    )
+    return [
+        dataclasses.replace(d, kind="cv") if d is chosen
+        else dataclasses.replace(d, kind="sonstiges") if d.kind == "cv"
+        else d
+        for d in docs
+    ]
 
 
 
