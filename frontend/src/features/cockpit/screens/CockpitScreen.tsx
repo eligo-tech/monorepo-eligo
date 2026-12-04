@@ -224,9 +224,6 @@ export function CockpitScreen({
           <h1 className="mt-1.5 text-[44px] font-semibold leading-tight tracking-tight text-cockpit-text">
             {t('Cockpit')}
           </h1>
-          <p className="mt-2 max-w-xl text-[16px] leading-relaxed text-cockpit-dim">
-            {t('Ein lebendiges System: es liest mit, hält jeden Prozess aktuell und erkennt, wo Umsatz entsteht.')}
-          </p>
         </header>
 
         {/* The design's order, and it is an argument: what came in, what it is
