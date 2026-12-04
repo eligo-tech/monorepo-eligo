@@ -30,7 +30,6 @@ Its import identity goes into `merged_identities` on the kept record.
 from __future__ import annotations
 
 import dataclasses
-import datetime as dt
 import re
 import unicodedata
 import uuid
@@ -217,13 +216,15 @@ def _fills(source: Candidate, target: Candidate) -> dict[str, object]:
     return out
 
 
-def _identity(source: Candidate) -> dict:
-    return {
-        "id": str(source.id),
-        "source": source.external_source,
-        "external_id": source.external_id,
-        "merged_at": dt.datetime.now(dt.UTC).isoformat(),
-    }
+def _identity(source: Candidate) -> list[str]:
+    """The copy's import id, as `merged_identities` holds it everywhere:
+    "source:id" — `list[str]` in the API and the erasure's import-id format
+    (`erasure.service._import_ids`). An object here 500'd the whole
+    candidate list (ELI-107). A copy created in Eligo has no import id; the
+    receipt records where it went."""
+    if source.external_source and source.external_id:
+        return [f"{source.external_source}:{source.external_id}"]
+    return []
 
 
 def _models() -> dict[str, type]:
@@ -303,7 +304,7 @@ async def merge(
                 setattr(target, column, value)
             target.merged_identities = [
                 *(target.merged_identities or []),
-                _identity(source),
+                *_identity(source),
                 *(source.merged_identities or []),
             ]
             target.completeness_score = completeness(target)

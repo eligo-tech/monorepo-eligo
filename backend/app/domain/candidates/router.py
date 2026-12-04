@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import (
@@ -15,6 +16,7 @@ from app.core.auth import (
     require_admin_to_delete,
 )
 from app.core.database import get_db
+from app.core.logging import get_logger
 from app.domain.candidates import archive, service
 from app.domain.candidates.schemas import (
     CandidateCreate,
@@ -30,6 +32,7 @@ from app.domain.managers.schemas import (
 )
 
 router = APIRouter(prefix="/candidates", tags=["candidates"])
+logger = get_logger(__name__)
 
 
 @router.get("", response_model=list[CandidateRead])
@@ -53,10 +56,25 @@ async def list_candidates(
     )
     # ELI-104: the "CV" / "kein CV" mark — ids only, never a file's bytes.
     with_cv = await documents_service.candidates_with_cv(db, tenant_id=tenant_id)
-    return [
-        CandidateRead.model_validate(r).model_copy(update={"has_cv": r.id in with_cv})
-        for r in rows
-    ]
+    # ELI-107: each row on its own. One record the schema cannot read (a
+    # stored value of the wrong shape) answered 500 for the WHOLE pool on
+    # 2026-12-04, and the recruiter saw nobody. A bad row is left out, logged
+    # by id at ERROR (GlitchTip) and counted in `X-Skipped-Count`; the rest
+    # of the pool is shown.
+    out: list[CandidateRead] = []
+    skipped = 0
+    for r in rows:
+        try:
+            out.append(CandidateRead.model_validate(r).model_copy(update={"has_cv": r.id in with_cv}))
+        except ValidationError as exc:
+            skipped += 1
+            logger.error(
+                "candidate %s skipped in list: unreadable fields %s",
+                r.id,
+                sorted({".".join(map(str, e["loc"])) for e in exc.errors()}),
+            )
+    response.headers["X-Skipped-Count"] = str(skipped)
+    return out
 
 
 @router.get("/competing-employers", response_model=list[CompetingEmployerRead])

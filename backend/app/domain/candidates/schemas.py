@@ -191,6 +191,20 @@ class CandidateRead(CandidateBase):
     id: uuid.UUID
     tenant_id: uuid.UUID
     merged_identities: list[str] = Field(default_factory=list)
+
+    #: ELI-107: the first dedup run (ELI-104) stored merge objects here
+    #: instead of "source:id" strings; migration 0091 rewrites them. Read
+    #: one that is left as its import id rather than failing the record.
+    @field_validator("merged_identities", mode="before")
+    @classmethod
+    def _identities_as_strings(cls, value):
+        out: list[str] = []
+        for item in value or []:
+            if isinstance(item, str):
+                out.append(item)
+            elif isinstance(item, dict) and item.get("source") and item.get("external_id"):
+                out.append(f"{item['source']}:{item['external_id']}")
+        return out
     #: Share of key fields with evidence behind them (committed record naming
     #: a checkable source). 0 for an imported record — nothing was checked.
     verification_score: float
