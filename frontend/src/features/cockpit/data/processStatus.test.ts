@@ -9,7 +9,7 @@
 // Steps are built by hand (not from `PROCESS_STEPS`) so the labels are fixed
 // whatever language the module was imported in.
 
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setLang } from '@/i18n'
 import type { ProcessJobDTO, ProcessStepDTO } from '@/api/types'
@@ -125,11 +125,24 @@ describe('processStatus — German', () => {
     ).toBe('Noch nicht vorgestellt')
   })
 
-  it('a presentation with a Termin but no tick is planned, not done', () => {
+  it('a presentation with a Termin still ahead and no tick is planned', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-04T12:00:00Z') })
     expect(
       processStatus(card([s('vorgestellt', 'Vorgestellt', 'current', AT_1030), s('feedback-1', 'Feedback', 'pending')])),
     ).toBe('Vorstellung geplant am 14.12.2026 · 10:30')
   })
+
+  // ELI-98: "Vorstellung nicht geplant sondern durchgeführt, notion of
+  // time." A presentation dated 10.11. read "geplant" on 04.12. — once its
+  // date has passed, it happened; nobody plans a presentation for last month.
+  it('a presentation whose date has passed reads as done, with its date', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-15T08:00:00Z') })
+    expect(
+      processStatus(card([s('vorgestellt', 'Vorgestellt', 'current', AT_1030), s('feedback-1', 'Feedback', 'pending')])),
+    ).toBe('Vorgestellt am 14.12.2026 · 10:30')
+  })
+
+  afterEach(() => vi.useRealTimers())
 
   it('once Vorgestellt is ticked, the client feedback is outstanding', () => {
     expect(
