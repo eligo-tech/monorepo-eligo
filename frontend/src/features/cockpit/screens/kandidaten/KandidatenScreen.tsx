@@ -4,12 +4,10 @@
 // filtering and CSV export are unchanged from the original view; only the surface
 // is cockpit now.
 //
-// TWO numbers, because one was lying. The column used to read "Verif." and
-// showed the share of key fields that had a VALUE — completeness wearing the
-// word "verified" — and because only a manual edit ever recomputed it, 446 of
-// 447 records showed 0%. Now: `Vollständig` is how much of the profile is
-// filled in, and `Beleg` is how much of it something actually checked against
-// a source we can name. An imported record is legitimately 0% belegt.
+// The last column is `Beleg`: how much of the profile something actually
+// checked against a source we can name. An imported record is legitimately
+// 0% belegt. The `Vollständig` share (fields with any value) is not shown —
+// ELI-108/109: it told a recruiter nothing.
 
 import { t } from '@/i18n'
 
@@ -38,15 +36,6 @@ const SORT_LABELS: Record<SortKey, string> = {
 }
 const SORT_ORDER: SortKey[] = ['created', 'name', 'verification']
 
-/** Verification thresholds — same ladder as the rest of the cockpit. */
-/** Tone of the completeness bar — the same ladder as the rest of the cockpit. */
-function verificationTone(v: number): 'mint' | 'gold' | 'coral' {
-  if (v >= 90) return 'mint'
-  if (v >= 75) return 'gold'
-  return 'coral'
-}
-const TONE_TEXT = { mint: 'text-mint-400', gold: 'text-gold-400', coral: 'text-coral-400' } as const
-const TONE_BAR = { mint: 'bg-mint-400', gold: 'bg-gold-400', coral: 'bg-coral-400' } as const
 
 /** Download the given candidates as a CSV file (client-side, no backend call). */
 function exportCsv(rows: Candidate[]): void {
@@ -197,14 +186,16 @@ function SkillFilter({
 }
 
 const GRID = 'grid-cols-[1.7fr_0.5fr_1.5fr_1fr_1.4fr_1.1fr_0.7fr]'
-const COLUMNS = [
+// ELI-109: no „Vollständig“ column — the share of fields with any value
+// told a recruiter nothing. The last column is the evidence alone.
+export const COLUMNS = [
   t('Name'),
   'LI',
   t('E-Mail'),
   t('Telefon'),
   t('Erfahrung'),
   t('Skills'),
-  t('Vollständig'),
+  t('Beleg'),
 ]
 
 export function KandidatenScreen({
@@ -489,7 +480,6 @@ export function KandidatenScreen({
           )}
 
           {rows.map((c) => {
-            const tone = verificationTone(c.verification)
             return (
               <div
                 key={c.id}
@@ -568,36 +558,7 @@ export function KandidatenScreen({
                   )}
                 </div>
 
-                {/* Completeness as the bar — that is what helps scan a pool.
-                    Evidence as a mark beside it: a chip when something was
-                    checked, a quiet dash when nothing was. A red 0% on nine
-                    rows in ten is noise; "ohne Beleg" is information. */}
-                <div className="flex items-center justify-end gap-2">
-                  <span className="h-[5px] w-10 overflow-hidden rounded-full bg-[#26281f]">
-                    <span
-                      className={cn('block h-full rounded-full', TONE_BAR[tone])}
-                      style={{ width: `${Math.max(0, Math.min(100, c.completeness))}%` }}
-                    />
-                  </span>
-                  <span className={cn('w-9 text-right font-mono text-[13px]', TONE_TEXT[tone])}>
-                    {c.completeness}%
-                  </span>
-                  {c.verification > 0 ? (
-                    <span
-                      title={t('{pct}% der Schlüsselfelder sind gegen eine Quelle geprüft', { pct: c.verification })}
-                      className="w-[4.5rem] shrink-0 rounded border border-mint-700 bg-mint-800/40 px-1.5 text-center font-mono text-[11px] leading-5 text-mint-400"
-                    >
-                      {c.verification}% {t('Beleg')}
-                    </span>
-                  ) : (
-                    <span
-                      title={t('Kein Feld dieses Profils ist gegen eine Quelle geprüft — importiert, nicht verifiziert')}
-                      className="w-[4.5rem] shrink-0 text-center font-mono text-[11px] leading-5 text-cockpit-faint"
-                    >
-                      {t('ohne Beleg')}
-                    </span>
-                  )}
-                </div>
+                <EvidenceCell verification={c.verification} />
               </div>
             )
           })}
@@ -686,6 +647,31 @@ export function PoolStats({
         </span>{' '}
         {t('mit Beleg')}
       </span>
+    </div>
+  )
+}
+
+/** The last column: a chip when something was checked against a source, a
+ *  quiet „ohne Beleg“ when nothing was. A red 0% on nine rows in ten is
+ *  noise; "ohne Beleg" is information. */
+export function EvidenceCell({ verification }: { verification: number }) {
+  return (
+    <div className="flex items-center justify-end">
+      {verification > 0 ? (
+        <span
+          title={t('{pct}% der Schlüsselfelder sind gegen eine Quelle geprüft', { pct: verification })}
+          className="w-[4.5rem] shrink-0 rounded border border-mint-700 bg-mint-800/40 px-1.5 text-center font-mono text-[11px] leading-5 text-mint-400"
+        >
+          {verification}% {t('Beleg')}
+        </span>
+      ) : (
+        <span
+          title={t('Kein Feld dieses Profils ist gegen eine Quelle geprüft — importiert, nicht verifiziert')}
+          className="w-[4.5rem] shrink-0 text-center font-mono text-[11px] leading-5 text-cockpit-faint"
+        >
+          {t('ohne Beleg')}
+        </span>
+      )}
     </div>
   )
 }
