@@ -173,7 +173,12 @@ async def test_merge_moves_files_and_notes_fills_empty_fields_and_deletes_the_co
         kept = await s.get(Candidate, keep)
         assert kept.current_title == "Lead Engineer"  # the kept value wins
         assert kept.city == "München" and kept.phone == "+4915100000000"  # filled
-        assert any(i.get("external_id") == "af-2" for i in kept.merged_identities)
+        # The API reads `merged_identities` as `list[str]` ("source:id", the
+        # erasure's import-id format). A dict here 500'd the whole list.
+        assert kept.merged_identities == ["aifind:af-2"]
+        from app.domain.candidates.schemas import CandidateRead
+
+        assert CandidateRead.model_validate(kept).merged_identities == ["aifind:af-2"]
         assert await s.scalar(select(func.count()).where(CandidateDocument.candidate_id == keep)) == 2
         assert await s.scalar(select(func.count()).where(ManagerInteraction.candidate_id == keep)) == 1
         receipts = (await s.scalars(select(Receipt).where(Receipt.subject_id == str(dup)))).all()
@@ -192,3 +197,23 @@ async def test_merge_all_runs_every_group_and_reports() -> None:
     async with SessionLocal() as s:
         assert await s.scalar(select(func.count(Candidate.id))) == 2
     assert await _groups() == []
+
+
+def test_migration_0091_turns_stored_merge_objects_into_import_ids() -> None:
+    """Production, 2026-12-04: the first dedup run wrote objects; every
+    `GET /candidates` answered 500. 0091 rewrites them in place."""
+    import importlib.util
+    import pathlib
+
+    path = pathlib.Path(__file__).parents[1] / "migrations/versions/0091_candidate_merged_identities_strings.py"
+    spec = importlib.util.spec_from_file_location("m0091", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    assert mod.as_import_ids([
+        {"id": "x", "source": "aifind", "external_id": "af-9", "merged_at": "2026-12-04T18:00:00+00:00"},
+        {"id": "y", "source": None, "external_id": None, "merged_at": "2026-12-04T18:00:00+00:00"},
+        "aifind:af-1",
+        {"id": "z", "source": "aifind", "external_id": "af-9"},
+    ]) == ["aifind:af-9", "aifind:af-1"]
+    assert mod.as_import_ids(None) == []
