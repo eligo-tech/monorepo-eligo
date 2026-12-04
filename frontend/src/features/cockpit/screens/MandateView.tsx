@@ -121,9 +121,6 @@ export function MandateView({
         <h1 className="mt-1.5 text-[40px] font-semibold leading-tight tracking-tight text-cockpit-text">
           {t('Mandat & Kandidatensuche')}
         </h1>
-        <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-cockpit-dim">
-          {t('Die Stammdaten des Mandats plus die komplette Kandidatensuche in einem Bereich — vom Job über Ansprache bis zu den Ergebnissen.')}
-        </p>
         <p className="mt-3 font-mono text-[13px] text-cockpit-faint">
           {mandate.client} · {mandate.cards.length}{' '}
           {mandate.cards.length === 1 ? t('Kandidat') : t('Kandidaten')} {t('im Prozess')}
