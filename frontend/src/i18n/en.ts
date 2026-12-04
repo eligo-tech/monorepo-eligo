@@ -478,7 +478,6 @@ export const EN: Record<string, string> = {
   'Die Menschen bei Ihren Kunden. Die Firma wird über den Namen zugeordnet.': 'The people at your clients. The company is matched on its name.',
   'Die Passung ist eine Zahl von 0 bis 10.': 'Fit is a number from 0 to 10.',
   'Die Personen aus Ihrem bisherigen System — Pflicht ist nur ein Name.': 'The people from your current system — only a name is required.',
-  'Die Stammdaten des Mandats plus die komplette Kandidatensuche in einem Bereich — vom Job über Ansprache bis zu den Ergebnissen.': 'The mandate’s key data plus the whole candidate search in one place — from the job through outreach to the results.',
   'Die Prozesse konnten gerade nicht geladen werden.': 'The processes could not be loaded just now.',
   'Die Suche ist fehlgeschlagen —': 'The search failed —',
   'Diese Anzeige ließ sich nicht lesen — bitte den Text der Anzeige einfügen.': 'This advert could not be read — please paste the advert text.',
