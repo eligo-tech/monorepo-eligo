@@ -1,0 +1,66 @@
+# Read the CVs an ATS import stored (ELI-104) — MANUAL ONLY, no schedule.
+#
+# The one aiFind migration stores every candidate's files. This job reads the
+# stored CVs with the configured LLM, batch by batch, until none is left:
+# values grounded in the CV fill EMPTY fields through verify_and_commit (with
+# receipts), everything else becomes a review item. Each CV is read once
+# (`candidate_documents.extracted_at`), so running it again only picks up
+# what is left. Without an LLM provider on the backend it reads nothing
+# ("no_llm") and the files stay as they are.
+#
+# Machine credential only (ARCHITECTURE.md RULE 1): the endpoint accepts
+# ELIGO_INGEST_TOKEN and refuses a user session
+# (`backend/tests/test_operator_endpoints.py`).
+name: Candidates · read imported CVs
+
+on:
+  workflow_dispatch:
+    inputs:
+      batch:
+        description: "CVs per request (one LLM call each, ~1 s apart)"
+        required: false
+        default: "25"
+      max_batches:
+        description: "Stop after this many requests"
+        required: false
+        default: "40"
+
+concurrency:
+  group: cv-parse
+  cancel-in-progress: false
+
+jobs:
+  parse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install httpx
+        run: pip install --no-cache-dir "httpx>=0.27"
+
+      - name: Read stored CVs until none is left
+        env:
+          ELIGO_API_BASE: ${{ vars.ELIGO_API_BASE }}
+          ELIGO_INGEST_TOKEN: ${{ secrets.ELIGO_INGEST_TOKEN }}
+          BATCH: ${{ github.event.inputs.batch || '25' }}
+          MAX_BATCHES: ${{ github.event.inputs.max_batches || '40' }}
+        run: |
+          python - <<'PY'
+          import os, sys, httpx
+          url = os.environ["ELIGO_API_BASE"].rstrip("/") + "/candidates/maintenance/parse-imported-cvs"
+          headers = {"Authorization": "Bearer " + os.environ["ELIGO_INGEST_TOKEN"]}
+          for n in range(int(os.environ["MAX_BATCHES"])):
+              r = httpx.post(url, params={"limit": os.environ["BATCH"]}, headers=headers, timeout=900)
+              print(n + 1, r.status_code, r.text)
+              if not r.is_success:
+                  sys.exit(1)
+              body = r.json()
+              if body.get("stopped") == "no_llm":
+                  print("::warning::No LLM provider configured — nothing was read.")
+                  break
+              if not body.get("left"):
+                  break
+          PY

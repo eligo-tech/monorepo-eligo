@@ -202,6 +202,10 @@ class CandidateRead(CandidateBase):
     #: ELI-72: deleted ("Kandidat löschen"). Only the archive/restore
     #: responses ever carry a value — every read leaves an archived one out.
     archived_at: dt.datetime | None = None
+    #: ELI-104: whether a file of kind `cv` is stored for this person. Only
+    #: the LIST fills it (one EXISTS-style query, no bytes read); None
+    #: everywhere else means "not asked", never "no CV".
+    has_cv: bool | None = None
     created_at: dt.datetime
     updated_at: dt.datetime
 

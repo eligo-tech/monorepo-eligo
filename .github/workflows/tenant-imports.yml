@@ -24,6 +24,17 @@ on:
         description: "Skip the slow detail passes (true/false)"
         required: false
         default: "false"
+      document_budget_mb:
+        # ELI-104: a requested full import also stores the candidates' files
+        # (bytea in Postgres). Past this the run stops between two files; the
+        # next requested run continues where it stopped.
+        description: "Max MB of candidate files per source in this run"
+        required: false
+        default: "500"
+      document_minutes:
+        description: "Max minutes downloading candidate files per source"
+        required: false
+        default: "10"
 
 concurrency:
   # Two runs would fight over the same queued requests.
@@ -54,6 +65,8 @@ jobs:
         run: |
           python -m scripts.tenant_imports \
             --limit "${{ github.event.inputs.limit || '3' }}" \
+            --document-budget-mb "${{ github.event.inputs.document_budget_mb || '500' }}" \
+            --document-minutes "${{ github.event.inputs.document_minutes || '10' }}" \
             ${{ github.event.inputs.no_details == 'true' && '--no-details' || '' }}
 
       - name: Expire AI proposals

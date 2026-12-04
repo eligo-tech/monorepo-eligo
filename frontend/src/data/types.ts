@@ -122,6 +122,9 @@ export interface Candidate {
   verification: number
   /** 0-100: share of key fields that have a value at all. */
   completeness: number
+  /** ELI-104: a CV file is stored. Undefined when the source did not say
+   *  (only the list asks) — never read that as "no CV". */
+  hasCv?: boolean
   aiSummary: string
   stats: { avgTenure: string; current: string; total: string }
   experience: Experience[]

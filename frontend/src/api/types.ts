@@ -58,6 +58,8 @@ export interface CandidateDTO {
   verification_score: number
   /** Share of key fields that merely have a value. */
   completeness_score?: number // 0..1
+  /** ELI-104: a CV is stored. Only the list fills it; null/absent = not asked. */
+  has_cv?: boolean | null
   created_at: string
   updated_at: string
 

@@ -1,0 +1,144 @@
+{
+  "data": {
+    "candidate": {
+      "id": "6650aa01f1c2b3d4e5f60001",
+      "code": "CAND0042",
+      "first_name": "Erika ",
+      "last_name": "Beispiel",
+      "sex": "F",
+      "date_of_birth": "1988-02-14T00:00:00.000Z",
+      "namePrefix": null,
+      "name_prefix": "",
+      "job_title": "Senior SAP Consultant",
+      "industry": "",
+      "candidate_source": "LinkedIn",
+      "current_company": "Muster Consulting GmbH",
+      "facebook_url": "",
+      "linkedIn_url": "https://www.linkedin.com/in/erika-beispiel-example",
+      "xing_url": "",
+      "avatar_path": null,
+      "address": {
+        "street": "Musterstraße 1",
+        "addition": null,
+        "zip": "80331",
+        "city": "München",
+        "country": "Germany",
+        "countryCode": "DE",
+        "location": null
+      },
+      "telephones": [
+        {"category": "work", "number": "+49 89 0000001", "isPrimary": false},
+        {"category": "mobile", "number": "+49 170 0000002", "isPrimary": true}
+      ],
+      "email": "erika.beispiel@example.test",
+      "additional_emails": [],
+      "employment": ["Permanent"],
+      "career": {
+        "availability": "ab 01.03.2027",
+        "notice_period": "3 Monate zum Quartalsende",
+        "salary": {"currentAmount": 85000, "expectedAmount": 95000, "period": "YEAR", "currency": "EUR"},
+        "relocate": false,
+        "travel_acceptance": "50%",
+        "languages": ["Deutsch", "Englisch"],
+        "qualification": "",
+        "experience": "",
+        "motivation": "Möchte mehr Verantwortung in der Projektleitung.",
+        "other_info": "",
+        "placed": false,
+        "placed_end": null,
+        "totalYearsOfExperience": 11
+      },
+      "status": {"note": null},
+      "attachments": [
+        {
+          "id": "att-cv-1",
+          "name": "CV_Erika_Beispiel_2026.pdf",
+          "type": "application/pdf",
+          "url": "https://muster.apps.aifind.de/api/download/candidates/6650aa01f1c2b3d4e5f60001/CV_Erika_Beispiel_2026.pdf",
+          "isOriginalCV": false,
+          "isCV": false,
+          "isSendout": false,
+          "uploaded_by": "recruiter-1",
+          "createdAt": "2026-05-02T09:12:00.000Z"
+        },
+        {
+          "id": "att-zeugnis-1",
+          "name": "Arbeitszeugnis Muster AG.pdf",
+          "type": "application/pdf",
+          "url": "https://muster.apps.aifind.de/api/download/candidates/6650aa01f1c2b3d4e5f60001/Arbeitszeugnis%20Muster%20AG.pdf",
+          "isOriginalCV": false,
+          "isCV": false,
+          "isSendout": false,
+          "uploaded_by": "recruiter-1",
+          "createdAt": "2026-05-02T09:13:00.000Z"
+        },
+        {
+          "id": "att-photo-1",
+          "name": "Bewerbungsfoto.png",
+          "type": "image/png",
+          "url": "https://muster.apps.aifind.de/api/download/candidates/6650aa01f1c2b3d4e5f60001/Bewerbungsfoto.png",
+          "isOriginalCV": false,
+          "isCV": false,
+          "isSendout": false,
+          "uploaded_by": "recruiter-1",
+          "createdAt": "2026-05-02T09:14:00.000Z"
+        },
+        {
+          "id": "att-elsewhere-1",
+          "name": "Lebenslauf.pdf",
+          "type": "application/pdf",
+          "url": "https://files.example.test/Lebenslauf.pdf",
+          "isOriginalCV": true,
+          "isCV": true,
+          "isSendout": false,
+          "uploaded_by": "recruiter-1",
+          "createdAt": "2026-05-02T09:15:00.000Z"
+        }
+      ],
+      "added_by": "recruiter-1",
+      "owner": "recruiter-1",
+      "opt_in": {"enabled": true, "note": null, "changed_by": null, "changed_at": null, "gdprExpireDate": null},
+      "tags": [],
+      "skills": ["SAP S/4HANA", "SAP FI"],
+      "deleted": false,
+      "deleted_by": null,
+      "flowStatus": null,
+      "workingExperiences": [
+        {
+          "id": "we-1",
+          "jobTitle": "Senior SAP Consultant",
+          "organization": "Muster Consulting GmbH",
+          "city": "München",
+          "countryCode": "DE",
+          "startDate": "2019-03-01T00:00:00.000Z",
+          "endDate": null,
+          "description": "S/4HANA-Migrationen im Mittelstand"
+        },
+        {
+          "id": "we-2",
+          "jobTitle": "",
+          "organization": "",
+          "city": "",
+          "countryCode": null,
+          "startDate": null,
+          "endDate": null,
+          "description": ""
+        }
+      ],
+      "education_history": [
+        {
+          "id": "ed-1",
+          "institute": "Beispiel-Universität",
+          "degree_name": "M.Sc. Wirtschaftsinformatik",
+          "education_level": "Master",
+          "city": "Augsburg",
+          "start_date": "2010-10-01T00:00:00.000Z",
+          "end_date": "2013-09-30T00:00:00.000Z",
+          "description": ""
+        }
+      ],
+      "lastContactAt": "2026-06-01T10:00:00.000Z",
+      "updatedAt": "2026-06-01T10:00:00.000Z"
+    }
+  }
+}

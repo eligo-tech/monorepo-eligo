@@ -153,6 +153,7 @@ export function toCandidate(dto: CandidateDTO): Candidate {
     location: dto.location ?? '—',
     verification: Math.round(dto.verification_score * 100),
     completeness: Math.round((dto.completeness_score ?? 0) * 100),
+    hasCv: typeof dto.has_cv === 'boolean' ? dto.has_cv : undefined,
     aiSummary: synthSummary(dto),
     stats: { avgTenure: fmtYears(avg), current: fmtYears(current), total: fmtYears(total) },
     experience: toRoles(dto.work_history).map((r) => ({

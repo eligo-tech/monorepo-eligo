@@ -126,6 +126,15 @@ async def run_imports(
         description="Fetch per-candidate and per-manager detail (slow, but it "
         "is where skills, phone numbers and notes come from).",
     ),
+    document_budget_mb: int = Query(
+        default=runner.documents.DEFAULT_BUDGET_BYTES // (1024 * 1024), ge=0, le=4096,
+        description="ELI-104: at most this many MB of candidate files per "
+        "source in this run; the rest is left for the next requested run.",
+    ),
+    document_minutes: int = Query(
+        default=int(runner.documents.DEFAULT_BUDGET_SECONDS // 60), ge=0, le=50,
+        description="ELI-104: at most this long downloading files per source.",
+    ),
     _: uuid.UUID = Depends(get_ingest_tenant),
 ) -> dict:
     """Perform the imports workspaces have asked for. MACHINE ONLY.
@@ -136,4 +145,11 @@ async def run_imports(
     handling alone settles it: a password is decrypted in this call, and no
     path a recruiter can reach should ever do that.
     """
-    return await runner.run_pending(limit=limit, with_details=with_details)
+    return await runner.run_pending(
+        limit=limit,
+        with_details=with_details,
+        budget=runner.DocumentBudget(
+            max_bytes=document_budget_mb * 1024 * 1024,
+            max_seconds=document_minutes * 60,
+        ),
+    )

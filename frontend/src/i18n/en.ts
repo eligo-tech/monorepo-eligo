@@ -987,6 +987,13 @@ export const EN: Record<string, string> = {
   'Offer & Zusage': 'Offer & acceptance',
   'ohne Ansprechpartner': 'no contact',
   'ohne Beleg': 'no evidence',
+  // ELI-104: the CV mark and filter in the Kandidaten list.
+  'kein CV': 'no CV',
+  'ohne CV': 'without CV',
+  ' ohne CV': ' without a CV',
+  'Ein CV ist gespeichert': 'A CV is stored',
+  'Kein CV gespeichert': 'No CV stored',
+  'Nur Kandidaten, zu denen kein CV gespeichert ist': 'Only candidates with no CV stored',
   'Ohne E-Mail-Adresse kann keine Anfrage gesendet werden.': 'Without an email address no request can be sent.',
   'ohne Kontakt': 'without contact',
   'ohne Muss-Kriterien': 'without must-haves',

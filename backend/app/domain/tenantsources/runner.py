@@ -10,15 +10,16 @@ pins each import to its own tenant explicitly.
 
 from __future__ import annotations
 
+import dataclasses
 import uuid
 
 import httpx
 
 from app.core.database import AdminSessionLocal, current_tenant_var
 from app.core.logging import get_logger
-from app.domain.atsimport import factory
+from app.domain.atsimport import documents, factory
 from app.domain.atsimport import service as importer
-from app.domain.atsimport.connectors.base import AtsExport, Credentials
+from app.domain.atsimport.connectors.base import AtsExport, Credentials, DocumentSource
 from app.domain.tenantsources import service
 from app.domain.tenantsources.models import TenantSource
 
@@ -35,12 +36,58 @@ async def import_into(
     """Write a fetched book into one workspace."""
     current_tenant_var.set(str(tenant_id))
     async with AdminSessionLocal() as session:
-        return await importer.import_export(
+        summary = await importer.import_export(
             session, tenant_id=tenant_id, export=export, source=source
         )
+    # A plain dict: it is stored in `tenant_sources.last_result` (JSON) and
+    # returned to the scheduler. The dataclass itself is neither — handing it
+    # over made every successful run fail at the very end, in `record_result`.
+    return summary.as_dict()
 
 
-async def run_one(row: TenantSource, *, with_details: bool = True) -> dict:
+@dataclasses.dataclass(frozen=True)
+class DocumentBudget:
+    """How much of the file half one run may spend (ELI-104)."""
+
+    max_bytes: int = documents.DEFAULT_BUDGET_BYTES
+    max_seconds: float = documents.DEFAULT_BUDGET_SECONDS
+
+
+async def _documents_into(
+    *,
+    tenant_id: uuid.UUID,
+    connector: DocumentSource,
+    credentials: Credentials,
+    export: AtsExport,
+    source: str,
+    budget: DocumentBudget,
+) -> dict:
+    """The candidates' files, after their records are written.
+
+    A failure here does not fail the run: the records are already committed,
+    and the files can be asked for again. It is reported, not hidden.
+    """
+    current_tenant_var.set(str(tenant_id))
+    try:
+        result = await documents.import_documents(
+            AdminSessionLocal,
+            tenant_id=tenant_id,
+            connector=connector,
+            credentials=credentials,
+            export=export,
+            source=source,
+            budget_bytes=budget.max_bytes,
+            budget_seconds=budget.max_seconds,
+        )
+    except Exception as exc:
+        logger.warning("documents failed for %s: %s", tenant_id, exc)
+        return {"documents_stopped": f"Fehler ({type(exc).__name__})"}
+    return result.as_dict()
+
+
+async def run_one(
+    row: TenantSource, *, with_details: bool = True, budget: DocumentBudget | None = None
+) -> dict:
     """Fetch and import one source, recording the outcome either way.
 
     `with_details` is the run-wide CEILING, not the decision: a workspace
@@ -53,6 +100,7 @@ async def run_one(row: TenantSource, *, with_details: bool = True) -> dict:
     next tenant's request.
     """
     source_id, tenant_id, kind = row.id, row.tenant_id, row.kind
+    budget = budget or DocumentBudget()
     try:
         username, password = service.credentials(row)
     except Exception as exc:
@@ -67,13 +115,17 @@ async def run_one(row: TenantSource, *, with_details: bool = True) -> dict:
         # the runner is the scheduler's half and must not know which systems
         # exist, only that the workspace chose one the registry has.
         connector = factory.get_connector(kind)
-        export = await connector.fetch(
-            Credentials(username=username, secret=password, config=row.config or {}),
-            with_details=with_details and row.import_scope != "basic",
-        )
+        credentials = Credentials(username=username, secret=password, config=row.config or {})
+        detailed = with_details and row.import_scope != "basic"
+        export = await connector.fetch(credentials, with_details=detailed)
         summary = await import_into(
             tenant_id=tenant_id, export=export, source=connector.key
         )
+        if detailed and isinstance(connector, DocumentSource):
+            summary.update(await _documents_into(
+                tenant_id=tenant_id, connector=connector, credentials=credentials,
+                export=export, source=connector.key, budget=budget,
+            ))
     except Exception as exc:
         reason = _human_reason(exc)
         logger.warning("import failed for %s/%s: %s", tenant_id, kind, exc)
@@ -116,7 +168,9 @@ def _human_reason(exc: Exception) -> str:
     return f"Import fehlgeschlagen ({type(exc).__name__})."
 
 
-async def run_pending(*, limit: int = DEFAULT_LIMIT, with_details: bool = True) -> dict:
+async def run_pending(
+    *, limit: int = DEFAULT_LIMIT, with_details: bool = True, budget: DocumentBudget | None = None
+) -> dict:
     """Serve the outstanding requests, oldest first."""
     async with AdminSessionLocal() as session:
         pending = await service.pending_imports(session, limit=limit)
@@ -139,7 +193,7 @@ async def run_pending(*, limit: int = DEFAULT_LIMIT, with_details: bool = True) 
             for row in pending
         ]
 
-    results = [await run_one(row, with_details=with_details) for row in rows]
+    results = [await run_one(row, with_details=with_details, budget=budget) for row in rows]
     return {
         "attempted": len(results),
         "ok": sum(1 for r in results if r["ok"]),

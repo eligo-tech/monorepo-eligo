@@ -1,0 +1,30 @@
+{
+  "data": {
+    "contactNotes": {
+      "total": 3,
+      "notes": [
+        {
+          "id": "note-q-1",
+          "note": "Qualifikationsgespräch: wechselwillig, Kündigungsfrist drei Monate, Wunsch 95k, remote 2 Tage.",
+          "category": "Candidate Qualification",
+          "createdAt": "2026-05-03T14:30:00.000Z",
+          "owner": {"id": "u1", "username": "recruiter-1", "name": "Rita Recruiter", "picture": null, "email": "recruiter-1@example.test"}
+        },
+        {
+          "id": "note-n-2",
+          "note": "Rückruf vereinbart.",
+          "category": null,
+          "createdAt": "2026-05-10T08:00:00.000Z",
+          "owner": {"id": "u2", "username": "recruiter-2", "name": null, "picture": null, "email": null}
+        },
+        {
+          "id": "note-empty-3",
+          "note": "   ",
+          "category": "Candidate Qualification",
+          "createdAt": "2026-05-11T08:00:00.000Z",
+          "owner": null
+        }
+      ]
+    }
+  }
+}
