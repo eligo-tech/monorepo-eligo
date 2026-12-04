@@ -1210,6 +1210,7 @@ export const EN: Record<string, string> = {
   'Vor- und Nachname': 'First and last name',
   'Vorgeschlagen vom KI-Assistenten für {name} · {date}': 'Proposed by the AI assistant for {name} · {date}',
   'Vorgestellt': 'Presented',
+  'Vorgestellt am {when}': 'Presented on {when}',
   'Vorgestellte Kandidaten': 'Candidates presented',
   'Vorname': 'First name',
   'Vorschlag zur Kandidatenauswertung': 'Proposed candidate assessment',

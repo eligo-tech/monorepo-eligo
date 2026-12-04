@@ -443,11 +443,13 @@ function stepInPlay(card: ProcessCard): ProcessStep | undefined {
 function milestoneStatus(step: ProcessStep): string {
   switch (step.key) {
     case 'vorgestellt':
-      // A Termin on Vorgestellt is a planned presentation, not a done one
-      // (StepEditor `autoDoneAt`): only the tick says it happened.
-      return step.scheduledAt
-        ? t('Vorstellung geplant am {when}', { when: dateTimeDe(step.scheduledAt, { year: true }) })
-        : t('Noch nicht vorgestellt')
+      // A Termin ahead on Vorgestellt is a planned presentation. ELI-98:
+      // once its date has passed, it took place — "geplant am 10.11." read on
+      // 04.12. is wrong ("notion of time"), whether or not the tick was set.
+      if (!step.scheduledAt) return t('Noch nicht vorgestellt')
+      return new Date(step.scheduledAt).getTime() <= Date.now()
+        ? t('Vorgestellt am {when}', { when: dateTimeDe(step.scheduledAt, { year: true }) })
+        : t('Vorstellung geplant am {when}', { when: dateTimeDe(step.scheduledAt, { year: true }) })
     case 'vorbereitung':
       return t('Interview-Vorbereitung offen')
     case 'final-vorb':
