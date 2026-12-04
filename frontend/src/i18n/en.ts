@@ -1379,7 +1379,6 @@ export const EN: Record<string, string> = {
   'Ø 21 T bis Offer': '\u00d8 21 d to offer',
   'Ø 9 T bis Offer': '\u00d8 9 d to offer',
   'Ø der {n} besten Matches, die alle harten Kriterien erfüllen': 'Mean of the {n} best matches that clear every hard criterion',
-  'Ø Vollständigkeit': 'Ø completeness',
   'Ø {days} T bis Offer': 'Ø {days} d to offer',
   'Ø — T bis Offer': '\u00d8 — d to offer',
   'öffentliche Stelle: {name}': 'public body: {name}',
