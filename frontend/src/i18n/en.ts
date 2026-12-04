@@ -466,7 +466,6 @@ export const EN: Record<string, string> = {
   'Der Termin wurde nicht übernommen — bitte erneut versuchen.': 'The appointment was not saved — please try again.',
   'Der Vorschlag ließ sich nicht anwenden — nichts übernommen.': 'The proposal could not be applied — nothing was changed.',
   'Die Anmeldung hat geklappt — diese Organisation hat nur noch keinen Arbeitsbereich.': 'Signing in worked — this organisation simply has no workspace yet.',
-  'Die Ansprechpartner auf Kundenseite — die Person, zu der ein Mandat gehört. Firmen stellen nicht ein, Menschen tun es. Diese Kontakte bleiben in diesem Workspace und sind kein Teil des geteilten Markt-Korpus.': 'The contacts on the client side — the person a mandate belongs to. Companies do not hire, people do. These contacts stay in this workspace and are no part of the shared market corpus.',
   'Die Anzeige konnte nicht gelesen werden.': 'The advert could not be read.',
   'Die Anzeigen, die diese Person nennen': 'The ads that name this person',
   'Die Auswertung wurde inzwischen geändert — nichts übernommen.': 'The assessment has changed in the meantime — nothing was taken over.',
