@@ -17,6 +17,7 @@ import {
   activeMandates,
   closingDealsFromCards,
   mandatesFromCards,
+  nextActionsFromCards,
   processCardsFromSteps,
   toJobScores,
   toProcessCards,
@@ -178,6 +179,14 @@ export async function loadCockpit(
     data.mandates = data.mandates.map((m) =>
       m.status == null && m.jobId && statusOf.has(m.jobId) ? { ...m, status: statusOf.get(m.jobId) ?? null } : m,
     )
+  }
+
+  // ── Nächste beste Aktionen (ELI-97) ──
+  // The next step of every running process on a live mandate — the demo
+  // build keeps its demo queue when there is nothing live.
+  if (live.processes) {
+    const actions = nextActionsFromCards(activeMandates(data.mandates).flatMap((m) => m.cards))
+    if (actions.length > 0 || !demo) data.actions = actions
   }
 
   // ── 01 Kurz vor Abschluss ──

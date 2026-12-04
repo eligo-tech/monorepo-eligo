@@ -4,7 +4,7 @@
 import { t } from '@/i18n'
 
 import { useState } from 'react'
-import { MessageSquare, Flag, Phone, RefreshCw, ShieldCheck, Zap } from 'lucide-react'
+import { ArrowRight, MessageSquare, Flag, Phone, RefreshCw, ShieldCheck, Zap } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { Panel, SectionHeader, Tag, type Tone } from '../ui/primitives'
 import type { ActionCategory, NextAction } from '../data/types'
@@ -18,6 +18,8 @@ const CATEGORY: Record<
   freigabe: { label: t('Freigabe'), tone: 'lav', icon: ShieldCheck },
   datenlauf: { label: t('Datenlauf'), tone: 'mint', icon: RefreshCw },
   feedback: { label: t('Feedback'), tone: 'coral', icon: MessageSquare },
+  // ELI-97: the next step of a running process.
+  prozess: { label: t('Prozess'), tone: 'lav', icon: ArrowRight },
 }
 
 const ICON_TONE: Record<Tone, string> = {
