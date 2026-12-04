@@ -14,6 +14,7 @@ import { useState } from 'react'
 import { CheckSquare, Square } from 'lucide-react'
 
 import { api } from '@/api/client'
+import { actorLabel, useMemberNames } from '@/auth/memberNames'
 import type { ChecklistStepDTO } from '@/api/types'
 import { t } from '@/i18n'
 import { dateTime } from '@/i18n/format'
@@ -38,11 +39,13 @@ export function checklistLabel(key: string): string {
   }
 }
 
-/** The hover text: who and when for a ticked box, what a click does for an open one. */
-export function checklistTitle(step: ChecklistStepDTO): string {
+/** The hover text: who and when for a ticked box, what a click does for an open one.
+ *  ELI-88: `by` may be a Clerk user id (no name in the session token) — it is
+ *  named from the workspace's members, and a raw id is never shown. */
+export function checklistTitle(step: ChecklistStepDTO, names: ReadonlyMap<string, string> = new Map()): string {
   if (!step.done) return t('Abhaken: wird als Notiz mit Ihrem Namen gespeichert')
   const when = step.at ? dateTime(step.at) : ''
-  return [when, step.by ?? t('unbekannt')].filter(Boolean).join(' · ')
+  return [when, actorLabel(step.by, names) ?? t('unbekannt')].filter(Boolean).join(' · ')
 }
 
 export function LeadChecklist({
@@ -60,6 +63,7 @@ export function LeadChecklist({
 }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  const names = useMemberNames()
   if (!steps || steps.length === 0) return null
 
   const tick = async (key: string) => {
@@ -93,7 +97,7 @@ export function LeadChecklist({
             <Icon className={cn('h-3.5 w-3.5 shrink-0', step.done ? 'text-mint-400' : 'text-cockpit-faint')} />
             {checklistLabel(step.key)}
             {full && step.done && (
-              <span className="text-[11px] text-cockpit-faint">· {checklistTitle(step)}</span>
+              <span className="text-[11px] text-cockpit-faint">· {checklistTitle(step, names)}</span>
             )}
           </>
         )
@@ -102,7 +106,7 @@ export function LeadChecklist({
           step.done ? 'border-mint-600/50 text-cockpit-text' : 'border-cockpit-line text-cockpit-dim',
         )
         return step.done ? (
-          <span key={step.key} data-step={step.key} data-done="true" title={checklistTitle(step)} className={cls}>
+          <span key={step.key} data-step={step.key} data-done="true" title={checklistTitle(step, names)} className={cls}>
             {body}
           </span>
         ) : (
@@ -111,7 +115,7 @@ export function LeadChecklist({
             type="button"
             data-step={step.key}
             data-done="false"
-            title={checklistTitle(step)}
+            title={checklistTitle(step, names)}
             disabled={busy !== null}
             onClick={() => void tick(step.key)}
             className={cn(cls, 'transition-colors hover:border-cockpit-edge hover:text-mint-400')}

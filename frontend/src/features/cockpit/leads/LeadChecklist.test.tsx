@@ -75,4 +75,20 @@ describe('ELI-81 lead checklist', () => {
     expect(interactionLabel('intro_email')).toBe(t('E-Mail Vorstellung'))
     expect(interactionLabel('follow_up')).toBe(t('FollowUp'))
   })
+
+  // ELI-88: "user zu technisch" — the lead page printed
+  // "Anruf · 18.11.2026, 12:00 · user_3LC4zJ88lXZQ3nkU7HHtROiru6X". The
+  // recorded actor is a Clerk id when the session token carries no name;
+  // it must read as the colleague's name, or not at all.
+  it('names the colleague behind a Clerk id, and never prints the raw id', () => {
+    const id = 'user_3LC4zJ88lXZQ3nkU7HHtROiru6X'
+    const done = { ...steps(['call'])[1], by: id }
+    expect(checklistTitle(done, new Map([[id, 'Thomas Bausch']]))).toContain('Thomas Bausch')
+    expect(checklistTitle(done, new Map())).not.toContain('user_')
+    expect(checklistTitle(done, new Map())).toContain(t('unbekannt'))
+    const html = renderToStaticMarkup(
+      <LeadChecklist full managerId="m1" steps={steps(['call']).map((st) => (st.done ? { ...st, by: id } : st))} />,
+    )
+    expect(html).not.toContain('user_')
+  })
 })
