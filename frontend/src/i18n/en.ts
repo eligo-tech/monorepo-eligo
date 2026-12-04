@@ -518,7 +518,6 @@ export const EN: Record<string, string> = {
   'Ein inaktives Mandat kann nicht wieder aktiviert werden — legen Sie es als Kopie neu an.': 'An inactive mandate cannot be reactivated — create it again as a copy.',
   'ein Job-Titel': 'a job title',
   'ein Kunde': 'a client',
-  'Ein lebendiges System: es liest mit, hält jeden Prozess aktuell und erkennt, wo Umsatz entsteht.': 'A living system: it reads along, keeps every process current, and spots where revenue is coming from.',
   'Eine Lücke > {m} Monate': 'One gap longer than {m} months',
   'eine pro Zeile': 'one per line',
   'eine pro Zeile, freier Text': 'one per line, free text',
