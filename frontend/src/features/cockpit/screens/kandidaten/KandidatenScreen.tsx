@@ -32,7 +32,7 @@ type SortKey = 'created' | 'name' | 'verification'
 const SORT_LABELS: Record<SortKey, string> = {
   created: t('Neueste zuerst'),
   name: t('Name (A–Z)'),
-  verification: t('Beleg zuerst'),
+  verification: t('Profil vollständig zuerst'),
 }
 const SORT_ORDER: SortKey[] = ['created', 'name', 'verification']
 
@@ -187,7 +187,28 @@ function SkillFilter({
 
 const GRID = 'grid-cols-[1.7fr_0.5fr_1.5fr_1fr_1.4fr_1.1fr_0.7fr]'
 // ELI-109: no „Vollständig“ column — the share of fields with any value
-// told a recruiter nothing. The last column is the evidence alone.
+// told a recruiter nothing. ELI-112: the last column is the share of the 13
+// characteristics below that are backed by a source (a CV, a confirmation) —
+// the same number that used to read „Beleg“, named for what it shows.
+/** Called at render time, so the hover text follows the language switch. */
+export function profileFieldLabels(): string[] {
+  return [
+    t('Name'),
+    t('E-Mail'),
+    t('Telefon'),
+    t('Titel'),
+    t('Firma'),
+    t('Ort'),
+    t('Geburtsdatum'),
+    t('Stadt'),
+    t('Land'),
+    t('LinkedIn'),
+    t('Gehaltswunsch'),
+    t('Arbeitserlaubnis'),
+    t('Skills'),
+  ]
+}
+
 export const COLUMNS = [
   t('Name'),
   'LI',
@@ -195,8 +216,26 @@ export const COLUMNS = [
   t('Telefon'),
   t('Erfahrung'),
   t('Skills'),
-  t('Beleg'),
+  t('Profil vollständig'),
 ]
+
+/** Header of the last column, with the small label under it that says what
+ *  the percentage is measured over — and, on hover, which 13 they are. */
+export function CompletenessHeader({ label }: { label: string }) {
+  return (
+    <div className="text-right">
+      <div>{label}</div>
+      <div
+        className="cursor-help font-sans text-[10px] normal-case tracking-normal text-cockpit-faint/80"
+        title={t('Anteil dieser 13 Merkmale, die mit einer Quelle belegt sind (z. B. Lebenslauf): {fields}', {
+          fields: profileFieldLabels().join(', '),
+        })}
+      >
+        {t('aus 13 Merkmalen')}
+      </div>
+    </div>
+  )
+}
 
 export function KandidatenScreen({
   candidateId,
@@ -438,17 +477,16 @@ export function KandidatenScreen({
               GRID,
             )}
           >
-            {COLUMNS.map((c, i) => (
-              <div
-                key={c}
-                // The verified column is the last one and is right-aligned.
-                // Keyed off the POSITION, because the label it used to be
-                // keyed off is translated now and would not match.
-                className={i === COLUMNS.length - 1 ? 'text-right' : undefined}
-              >
-                {c}
-              </div>
-            ))}
+            {COLUMNS.map((c, i) =>
+              // The completeness column is the last one: right-aligned, with
+              // its small label. Keyed off the POSITION, because the label
+              // is translated and would not match.
+              i === COLUMNS.length - 1 ? (
+                <CompletenessHeader key={c} label={c} />
+              ) : (
+                <div key={c}>{c}</div>
+              ),
+            )}
           </div>
 
           {loading && rows.length === 0 && (
@@ -635,7 +673,7 @@ export function PoolStats({
         {byRelevance && rows.length > 1 && t(' · nach Relevanz')}
       </span>
       <span
-        title={t('Profile, bei denen mindestens ein Feld gegen eine Quelle geprüft ist — heute kommt das aus dem CV-Import.')}
+        title={t('Profile, bei denen mindestens eines der 13 Merkmale mit einer Quelle belegt ist — heute meist aus dem Lebenslauf.')}
         className="cursor-help"
       >
         <span
@@ -645,31 +683,30 @@ export function PoolStats({
         >
           {withEvidence}
         </span>{' '}
-        {t('mit Beleg')}
+        {t('mit Profil über 0 %')}
       </span>
     </div>
   )
 }
 
-/** The last column: a chip when something was checked against a source, a
- *  quiet „ohne Beleg“ when nothing was. A red 0% on nine rows in ten is
- *  noise; "ohne Beleg" is information. */
+/** The last column: how complete the profile is — the share of the 13
+ *  characteristics backed by a source. A chip above 0 %, a quiet 0 % at 0. */
 export function EvidenceCell({ verification }: { verification: number }) {
   return (
     <div className="flex items-center justify-end">
       {verification > 0 ? (
         <span
-          title={t('{pct}% der Schlüsselfelder sind gegen eine Quelle geprüft', { pct: verification })}
+          title={t('{pct}% der 13 Merkmale sind mit einer Quelle belegt', { pct: verification })}
           className="w-[4.5rem] shrink-0 rounded border border-mint-700 bg-mint-800/40 px-1.5 text-center font-mono text-[11px] leading-5 text-mint-400"
         >
-          {verification}% {t('Beleg')}
+          {verification}%
         </span>
       ) : (
         <span
-          title={t('Kein Feld dieses Profils ist gegen eine Quelle geprüft — importiert, nicht verifiziert')}
+          title={t('Keines der 13 Merkmale ist mit einer Quelle belegt — importiert, nicht verifiziert')}
           className="w-[4.5rem] shrink-0 text-center font-mono text-[11px] leading-5 text-cockpit-faint"
         >
-          {t('ohne Beleg')}
+          0%
         </span>
       )}
     </div>

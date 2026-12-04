@@ -18,7 +18,8 @@ describe('Kandidaten stats strip (ELI-108)', () => {
       )
       // ELI-110: „9037 Technologien“ counted aiFind's keyword lists — zero value.
       expect(html).not.toContain(t('Technologien'))
-      expect(html).toContain(t('mit Beleg'))
+      expect(html).toContain(t('mit Profil über 0 %'))
+      expect(html).not.toMatch(/Beleg|evidence/)
       expect(html).not.toMatch(/Vollständigkeit|completeness/)
     }
     setLang('de')
