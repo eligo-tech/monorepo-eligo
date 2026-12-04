@@ -546,6 +546,11 @@ Three domain facts worth knowing before you add a field:
   field → `verify_and_commit` (receipts; low confidence → review); another
   value already there or not in the text → an `enrichment_records` review
   row, never a write. No LLM (heuristic extractor) → nothing read or marked.
+  ELI-111 `documents/cv_skills.py` (`scripts/cv_skills_replace.py`, list
+  only unless `--apply`): an imported candidate's `skills` = the CV review
+  row's items the CV text names (`_skill_in_text`), through
+  `verify_and_commit`; the import's list moves to `candidates.source_skills`
+  (migration 0092 — raw data, not shown, never matched). No LLM call.
 - **`companies/merge.py`** (ELI-79) "Unternehmen zusammenführen":
   `GET|POST /companies/{id}/merge-into/{target_id}` (preview · merge). One
   transaction: `managers.company_id`, `jobs.client_company_id` and

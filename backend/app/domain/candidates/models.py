@@ -85,6 +85,10 @@ class Candidate(Base, IDMixin, TenantMixin, TimestampMixin):
         JSONList, default=list, nullable=False
     )
     skills: Mapped[list] = mapped_column(JSONList, default=list, nullable=False)
+    #: ELI-111: the list an ATS import delivered, kept as raw data once the
+    #: CV's own grounded skills replaced it in `skills`. NULL = never
+    #: replaced. Not shown, never a matching input.
+    source_skills: Mapped[list | None] = mapped_column(JSONList, nullable=True)
     work_history: Mapped[list] = mapped_column(
         JSONList, default=list, nullable=False
     )
