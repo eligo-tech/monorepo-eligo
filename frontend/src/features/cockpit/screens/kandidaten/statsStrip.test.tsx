@@ -14,10 +14,10 @@ describe('Kandidaten stats strip (ELI-108)', () => {
     for (const lang of ['de', 'en'] as const) {
       setLang(lang)
       const html = renderToStaticMarkup(
-        <PoolStats all={[1, 2]} rows={[1]} truncated={false} poolTotal={2} byRelevance={false}
-          skillOptions={['Java']} withEvidence={1} />,
+        <PoolStats all={[1, 2]} rows={[1]} truncated={false} poolTotal={2} byRelevance={false} withEvidence={1} />,
       )
-      expect(html).toContain(t('Technologien'))
+      // ELI-110: „9037 Technologien“ counted aiFind's keyword lists — zero value.
+      expect(html).not.toContain(t('Technologien'))
       expect(html).toContain(t('mit Beleg'))
       expect(html).not.toMatch(/Vollständigkeit|completeness/)
     }

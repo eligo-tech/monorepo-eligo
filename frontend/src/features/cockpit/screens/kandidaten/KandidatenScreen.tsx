@@ -375,7 +375,6 @@ export function KandidatenScreen({
           truncated={truncated}
           poolTotal={poolTotal}
           byRelevance={byRelevance}
-          skillOptions={skillOptions}
           withEvidence={withEvidence}
         />
 
@@ -639,14 +638,14 @@ export function KandidatenScreen({
 }
 
 /** The counts above the pool. ELI-108: no pool-average completeness — it
- *  told a recruiter nothing; the per-candidate column stays. */
+ *  told a recruiter nothing. ELI-110: no „Technologien“ count — it counted
+ *  aiFind's keyword lists (9037 for 420 people). */
 export function PoolStats({
   all,
   rows,
   truncated,
   poolTotal,
   byRelevance,
-  skillOptions,
   withEvidence,
 }: {
   all: readonly unknown[]
@@ -654,7 +653,6 @@ export function PoolStats({
   truncated: boolean
   poolTotal: number
   byRelevance: boolean
-  skillOptions: readonly unknown[]
   withEvidence: number
 }) {
   return (
@@ -674,10 +672,6 @@ export function PoolStats({
       <span>
         <span className="text-cockpit-text">{rows.length}</span> {t('angezeigt')}
         {byRelevance && rows.length > 1 && t(' · nach Relevanz')}
-      </span>
-      <span>
-        <span className="text-cockpit-text">{skillOptions.length}</span>{' '}
-        {t('Technologien')}
       </span>
       <span
         title={t('Profile, bei denen mindestens ein Feld gegen eine Quelle geprüft ist — heute kommt das aus dem CV-Import.')}
