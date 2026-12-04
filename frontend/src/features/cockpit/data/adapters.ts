@@ -64,6 +64,7 @@ import {
   type Figure,
   type JobScore,
   type Mandate,
+  type NextAction,
   type ProcessCard,
   type ProcessStep,
 } from './types'
@@ -508,6 +509,34 @@ export function processStatus(card: ProcessCard): string {
     return t('{step} am {when}', { step: step.label, when })
   }
   return milestoneStatus(step)
+}
+
+/** ELI-97: "Next best offer — simply next action from laufenden Prozesse".
+ *  One action per running process: the step it is on, in the same sentence
+ *  the process row shows. Withdrawn and finished runs have no next action.
+ *  Dated steps first, earliest first; undated ones after, in board order. */
+export function nextActionsFromCards(cards: ProcessCard[]): NextAction[] {
+  const out: { action: NextAction; at: number }[] = []
+  for (const card of cards) {
+    if (card.steps.some((st) => st.state === 'out')) continue
+    const step = stepInPlay(card)
+    if (!step) continue
+    const kind = stepKind(step.key)
+    const category: NextAction['category'] =
+      kind === 'feedback' ? 'feedback' : step.key === 'offer' || step.key === 'vertrag' ? 'abschluss' : 'prozess'
+    out.push({
+      at: step.scheduledAt ? new Date(step.scheduledAt).getTime() : Number.POSITIVE_INFINITY,
+      action: {
+        id: `process-${card.id}`,
+        title: `${card.candidateName} · ${card.role}`,
+        detail: `${processStatus(card)} · ${card.client}`,
+        category,
+        provenance: 'live',
+      },
+    })
+  }
+  // Array.prototype.sort is stable: undated runs keep their board order.
+  return out.sort((a, b) => a.at - b.at).map((x) => x.action)
 }
 
 /** The date column of the folded row: the next appointment that is set,

@@ -107,3 +107,35 @@ describe('the no-login demo build', () => {
     expect(data.signals).toEqual(MOCK_COCKPIT.signals)
   })
 })
+
+// ELI-97: „Nächste beste Aktionen“ comes from the running processes.
+describe('next best actions in a real workspace (ELI-97)', () => {
+  it('lists the next step of each running process', async () => {
+    const withProcess: CockpitClient = {
+      ...empty,
+      processes: async () =>
+        [
+          {
+            job_id: 'j1', job_title: 'DevOps Lead', company_id: 'c1', company_name: 'FinTech', location: null,
+            must_have_skills: [], salary_min: null, salary_max: null, salary_currency: null, status: 'open',
+            candidates: [
+              {
+                application_id: 'a1', candidate_id: 'k1', candidate_name: 'Anna Beispiel', stage: 'interview',
+                presented_at: null, next_appointment: null, note: null, assessment: null, salary_fit: null,
+                step_order: ['vorgestellt', 'feedback-1'],
+                steps: [
+                  { step_key: 'vorgestellt', label: 'Vorgestellt', kind: 'milestone', scheduled_at: null,
+                    done_at: '2026-11-10T09:00:00Z', outcome: 'positive', note: null },
+                  { step_key: 'feedback-1', label: 'Feedback', kind: 'feedback', scheduled_at: null,
+                    done_at: null, outcome: 'open', note: null },
+                ],
+              },
+            ],
+          },
+        ] as never,
+    }
+    const { data } = await loadCockpit(withProcess, false)
+    expect(data.actions.map((a) => a.title)).toEqual(['Anna Beispiel · DevOps Lead'])
+    expect(data.actions[0].category).toBe('feedback')
+  })
+})

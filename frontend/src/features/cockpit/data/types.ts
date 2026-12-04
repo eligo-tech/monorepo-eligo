@@ -277,7 +277,7 @@ export interface Mandate {
 
 // ── Nächste beste Aktionen ──────────────────────────────────────────────────
 
-export type ActionCategory = 'business-dev' | 'abschluss' | 'freigabe' | 'datenlauf' | 'feedback'
+export type ActionCategory = 'business-dev' | 'abschluss' | 'freigabe' | 'datenlauf' | 'feedback' | 'prozess'
 
 export interface NextAction {
   id: string
