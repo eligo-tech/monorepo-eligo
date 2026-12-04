@@ -170,9 +170,10 @@ def test_a_files_kind_comes_from_its_name(name: str, kind: str) -> None:
 def test_a_lone_document_is_the_cv_whatever_it_is_called() -> None:
     one = [{"id": "a1", "name": "Bewerbung.pdf", "url": f"https://{HOST}/api/download/candidates/x/Bewerbung.pdf"}]
     assert [d.kind for d in aifind.parse_attachments(one, host=HOST)] == ["cv"]
-    # Two files: no rule says which one is the CV, so neither is made one.
+    # Two unnamed files: the newest is the CV (ELI-104, "the newest CV for
+    # each"); without dates the first listed wins. Exactly one CV either way.
     two = one + [{"id": "a2", "name": "Anschreiben.pdf", "url": f"https://{HOST}/api/download/candidates/x/A.pdf"}]
-    assert [d.kind for d in aifind.parse_attachments(two, host=HOST)] == ["sonstiges", "sonstiges"]
+    assert [d.kind for d in aifind.parse_attachments(two, host=HOST)] == ["cv", "sonstiges"]
     # A lone photo is not a CV.
     photo = [{"id": "a3", "name": "Foto.jpg", "url": f"https://{HOST}/api/download/candidates/x/Foto.jpg"}]
     assert [d.kind for d in aifind.parse_attachments(photo, host=HOST)] == ["sonstiges"]
