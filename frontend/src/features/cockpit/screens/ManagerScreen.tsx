@@ -269,9 +269,6 @@ export function ManagerScreen({
         <h1 className="text-[44px] font-semibold leading-tight tracking-tight text-cockpit-text">
           {t('Manager')}
         </h1>
-        <p className="mt-2 max-w-2xl text-[16px] leading-relaxed text-cockpit-dim">
-          {t('Die Ansprechpartner auf Kundenseite — die Person, zu der ein Mandat gehört. Firmen stellen nicht ein, Menschen tun es. Diese Kontakte bleiben in diesem Workspace und sind kein Teil des geteilten Markt-Korpus.')}
-        </p>
       </header>
 
       <section className="space-y-5">
