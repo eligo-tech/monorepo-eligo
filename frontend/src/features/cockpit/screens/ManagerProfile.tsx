@@ -207,6 +207,13 @@ function Note({ entry }: { entry: ManagerInteractionDTO }) {
 // that only ever says "empty" teaches people the tab bar is decorative.
 type TabKey = 'notes' | 'jobs' | 'meetings' | 'deals'
 
+/** ELI-93: "Checkliste NUR bei Leads" — the ELI-81 boxes are the lead
+ *  routine (Kontaktanfrage, Anruf, E-Mail Vorstellung, …); a client's
+ *  manager does not get them. */
+export function showsLeadChecklist(stage: string | null | undefined): boolean {
+  return stage === 'bus_dev'
+}
+
 export function ManagerProfile({
   manager: initial,
   companyName,
@@ -511,7 +518,7 @@ export function ManagerProfile({
 
       {/* ELI-81: Kontaktanfrage · Anruf · E-Mail Vorstellung · Profile
           gesendet · FollowUp — ticked from the notes; a click files one. */}
-      {checklist && checklist.length > 0 && (
+      {showsLeadChecklist(manager.stage) && checklist && checklist.length > 0 && (
         <div className="border-b border-cockpit-line px-6 py-3">
           <LeadChecklist
             full
