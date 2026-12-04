@@ -1194,7 +1194,6 @@ export const EN: Record<string, string> = {
   'Verwerfen': 'Discard',
   'vermutlich Kunde': 'probably the client',
   'verwerfen': 'discard',
-  'Vollständig': 'Complete',
   'Vollständiger Name': 'Full name',
   'Vollständiger Name darf nicht leer sein.': 'Full name must not be empty.',
   'Vollständiges Profil (Dossier 360)': 'Full profile (dossier 360)',
