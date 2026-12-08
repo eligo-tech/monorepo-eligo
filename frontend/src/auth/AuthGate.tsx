@@ -13,6 +13,7 @@ import {
 import { ShieldAlert } from 'lucide-react'
 
 import { ApiError, api } from '@/api/client'
+import { date as formatDate } from '@/i18n/format'
 import { supportEmail } from './config'
 
 /** Full-screen centered shell for the sign-in / choose-org steps. */
@@ -83,7 +84,7 @@ function OrgGate({ children }: { children: ReactNode }) {
 // not been set up". ELI-12 is one person hitting exactly that.
 
 /** Is this organization admitted, and do we know yet? */
-export type Admission = 'checking' | 'admitted' | 'refused' | 'unreachable'
+export type Admission = 'checking' | 'admitted' | 'refused' | 'unpaid' | 'unreachable'
 
 /** `GET /me` failed — does that mean "no workspace", or only "no answer"?
  *
@@ -95,9 +96,15 @@ export type Admission = 'checking' | 'admitted' | 'refused' | 'unreachable'
  *  the empty panels this screen replaces: the cockpit already degrades one
  *  section at a time when an endpoint is unavailable, and that is the honest
  *  behaviour for "we could not ask".
+ *
+ *  **402 is the paywall** (`core/auth.get_current_actor`): the workspace
+ *  exists but has no paid subscription, and every endpoint answers 402.
  */
 export function admissionAfterFailure(error: unknown): Exclude<Admission, 'checking' | 'admitted'> {
-  return error instanceof ApiError && error.status === 403 ? 'refused' : 'unreachable'
+  if (!(error instanceof ApiError)) return 'unreachable'
+  if (error.status === 403) return 'refused'
+  if (error.status === 402) return 'unpaid'
+  return 'unreachable'
 }
 
 function AdmissionGate({ children }: { children: ReactNode }) {
@@ -128,7 +135,79 @@ function AdmissionGate({ children }: { children: ReactNode }) {
   if (admission === 'refused') {
     return <NotAdmitted name={organization?.name ?? null} id={orgId} />
   }
+  if (admission === 'unpaid') {
+    return <PaymentRequired name={organization?.name ?? null} id={orgId} />
+  }
   return <>{children}</>
+}
+
+/** The paywall: the workspace exists, its data is intact, it is not paid.
+ *  `/billing/subscription` stays open to an unpaid workspace, so the screen
+ *  can say whether it ran out or never started. */
+function PaymentRequired({ name, id }: { name: string | null; id: string | null }) {
+  const [paidUntil, setPaidUntil] = useState<string | null>(null)
+  useEffect(() => {
+    api
+      .subscription()
+      .then((s) => setPaidUntil(s.paid_until))
+      .catch(() => setPaidUntil(null))
+  }, [id])
+  return (
+    <Screen
+      title={t('Abonnement erforderlich')}
+      subtitle={
+        paidUntil
+          ? t('Das Abonnement dieses Arbeitsbereichs ist am {date} abgelaufen.', {
+              date: formatDate(paidUntil),
+            })
+          : t('Für diesen Arbeitsbereich besteht kein aktives Abonnement.')
+      }
+    >
+      <div className="w-full max-w-md rounded-xl border border-line bg-white p-5 shadow-sm">
+        <div className="flex gap-3">
+          <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-accent-600" />
+          <p className="text-[13px] leading-relaxed text-ink-soft">
+            {t(
+              'Ihre Daten bleiben vollständig erhalten. Sobald das Abonnement aktiv ist, ist der Arbeitsbereich mit Markt, Kandidaten, Mandaten und KI-Zugriff sofort wieder verfügbar.',
+            )}
+          </p>
+        </div>
+        <dl className="mt-4 space-y-1.5 border-t border-line pt-4 text-[13px]">
+          <div className="flex gap-3">
+            <dt className="w-24 shrink-0 text-ink-muted">{t('Organisation')}</dt>
+            <dd className="text-ink">{name || t('Unbenannte Organisation')}</dd>
+          </div>
+          {id && (
+            <div className="flex gap-3">
+              <dt className="w-24 shrink-0 text-ink-muted">{t('Kennung')}</dt>
+              <dd className="select-all break-all font-mono text-[12px] text-ink-soft">{id}</dd>
+            </div>
+          )}
+        </dl>
+        {supportEmail && (
+          <a
+            href={`mailto:${supportEmail}?subject=${encodeURIComponent('Eligo Labs — Abonnement')}`}
+            className="mt-4 inline-flex w-full items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-[13px] font-medium text-white hover:bg-brand-700"
+          >
+            {t('Abonnement anfragen')}
+          </a>
+        )}
+      </div>
+      <div className="w-full max-w-md text-center">
+        <p className="text-[13px] text-ink-muted">
+          {t('Gehörst du zu einer anderen Organisation? Wechsle dorthin:')}
+        </p>
+        <div className="mt-2 flex justify-center">
+          <OrganizationSwitcher hidePersonal />
+        </div>
+      </div>
+      <SignOutButton>
+        <button type="button" className="text-[13px] text-ink-muted underline hover:text-ink">
+          {t('Abmelden')}
+        </button>
+      </SignOutButton>
+    </Screen>
+  )
 }
 
 /** The dead end, made readable: what happened, which organization it happened

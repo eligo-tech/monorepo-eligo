@@ -254,3 +254,41 @@ async def test_the_app_can_read_the_opt_out_list_but_never_write_it() -> None:
         async with AdminSessionLocal() as s:
             await s.execute(text("DELETE FROM hub_suppressions WHERE key = :k"), {"k": key})
             await s.commit()
+
+
+async def test_the_app_can_read_its_subscription_but_never_write_it() -> None:
+    """The paywall: a request handler that could insert or extend a
+    `tenant_subscriptions` row would let a workspace pay itself."""
+    import datetime as dt
+
+    from app.domain.subscriptions import service as subscriptions
+
+    tenant = uuid.uuid4()
+    pin = "SELECT set_config('app.current_tenant', :t, false)"
+    async with AdminSessionLocal() as s:
+        await s.execute(text(pin), {"t": str(tenant)})
+        await subscriptions.set_subscription(
+            s, tenant_id=tenant, plan="paid", paid_until=dt.date(2030, 1, 1)
+        )
+        await s.commit()
+    try:
+        async with SessionLocal() as s:
+            await s.execute(text(pin), {"t": str(tenant)})
+            row = await subscriptions.get(s, tenant_id=tenant)
+            assert row is not None and row.paid_until == dt.date(2030, 1, 1)
+        for statement in (
+            "UPDATE tenant_subscriptions SET paid_until = '2099-01-01' WHERE tenant_id = :t",
+            "DELETE FROM tenant_subscriptions WHERE tenant_id = :t",
+            "INSERT INTO tenant_subscriptions (id, tenant_id, plan, created_at, updated_at) "
+            "VALUES (gen_random_uuid(), :t, 'internal', now(), now())",
+        ):
+            with pytest.raises(ProgrammingError, match="permission denied"):
+                async with SessionLocal() as s:
+                    await s.execute(text(pin), {"t": str(tenant)})
+                    await s.execute(text(statement), {"t": str(tenant)})
+                    await s.commit()
+    finally:
+        async with AdminSessionLocal() as s:
+            await s.execute(text(pin), {"t": str(tenant)})
+            await subscriptions.revoke(s, tenant_id=tenant)
+            await s.commit()

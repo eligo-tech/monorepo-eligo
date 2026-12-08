@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth import Actor, get_current_actor, require_admin_to_delete
+from app.core.auth import Actor, get_current_actor, require_admin_to_erase
 from app.core.database import get_db
 from app.domain.erasure import do_not_contact, service
 from app.domain.erasure.models import ErasureRequest, TenantSuppression
@@ -72,7 +72,7 @@ async def _run(erase, db: AsyncSession, actor: Actor, body: EraseRequest, subjec
              status_code=status.HTTP_201_CREATED)
 async def erase_candidate(
     candidate_id: uuid.UUID, body: EraseRequest,
-    actor: Actor = Depends(require_admin_to_delete), db: AsyncSession = Depends(get_db),
+    actor: Actor = Depends(require_admin_to_erase), db: AsyncSession = Depends(get_db),
 ) -> ErasureRequestRead:
     return await _run(service.erase_candidate, db, actor, body, "candidate", candidate_id=candidate_id)
 
@@ -81,14 +81,14 @@ async def erase_candidate(
              status_code=status.HTTP_201_CREATED)
 async def erase_manager(
     manager_id: uuid.UUID, body: EraseRequest,
-    actor: Actor = Depends(require_admin_to_delete), db: AsyncSession = Depends(get_db),
+    actor: Actor = Depends(require_admin_to_erase), db: AsyncSession = Depends(get_db),
 ) -> ErasureRequestRead:
     return await _run(service.erase_manager, db, actor, body, "manager", manager_id=manager_id)
 
 
 @router.get("/requests", response_model=list[ErasureRequestRead])
 async def list_requests(
-    actor: Actor = Depends(require_admin_to_delete), db: AsyncSession = Depends(get_db),
+    actor: Actor = Depends(require_admin_to_erase), db: AsyncSession = Depends(get_db),
 ) -> list[ErasureRequestRead]:
     requests = (
         await db.execute(
