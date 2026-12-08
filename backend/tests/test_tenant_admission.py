@@ -17,6 +17,7 @@ from sqlalchemy import func, select
 
 from app.core.config import settings
 from app.core.database import SessionLocal, create_all
+from app.domain.subscriptions import service as subscriptions
 from app.domain.tenants import service as tenants_service
 from app.domain.tenants.models import Tenant
 
@@ -81,7 +82,11 @@ async def test_a_refused_organization_leaves_no_workspace_behind(signed_in) -> N
 async def test_an_admitted_organization_is_served(signed_in) -> None:
     await create_all()
     async with SessionLocal() as session:
-        await tenants_service.get_or_create(session, clerk_org_id="org_admitted")
+        tenant = await tenants_service.get_or_create(session, clerk_org_id="org_admitted")
+        await subscriptions.set_subscription(
+            session, tenant_id=tenant.id, plan="internal", paid_until=None
+        )
+        await session.commit()
 
     async with _api() as client:
         resp = await client.get(
@@ -111,7 +116,9 @@ async def test_the_escape_hatch_still_admits_when_it_is_switched_on(
             headers={"Authorization": "Bearer session-for-org_brand_new"},
         )
 
-    assert resp.status_code == 200, resp.text
+    # Admitted (the row exists), but a new workspace has not paid: 402, not
+    # 403 — admission and payment are separate doors (test_paywall.py).
+    assert resp.status_code == 402, resp.text
     assert await _tenant_count() == 1
 
 
@@ -129,6 +136,11 @@ async def test_a_renamed_organization_still_resolves_to_its_workspace(
             session, clerk_org_id="org_admitted", name="Old Name"
         )
         tenant_id = tenant.id
+        await subscriptions.set_subscription(
+            session, tenant_id=tenant.id, plan="internal", paid_until=None
+        )
+        await session.commit()
+
 
     async with _api() as client:
         resp = await client.get(

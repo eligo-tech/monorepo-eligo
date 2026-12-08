@@ -24,6 +24,7 @@ from app.domain.candidates.models import Candidate
 from app.domain.common.enums import ApplicationStatus, PipelineStage
 from app.domain.jobs.models import Job
 from app.domain.pipeline.models import Application
+from app.domain.subscriptions import service as subscriptions
 from app.domain.tenants import service as tenants_service
 
 ORG = "org_attribution"
@@ -50,6 +51,10 @@ def signed_in_as_a_named_person(monkeypatch):
 async def _an_application() -> str:
     async with SessionLocal() as session:
         tenant = await tenants_service.get_or_create(session, clerk_org_id=ORG)
+        await subscriptions.set_subscription(
+            session, tenant_id=tenant.id, plan="internal", paid_until=None
+        )
+        await session.commit()
         candidate = Candidate(tenant_id=tenant.id, full_name="Kandidatin")
         job = Job(tenant_id=tenant.id, title="Mandat", status="open")
         session.add_all([candidate, job])

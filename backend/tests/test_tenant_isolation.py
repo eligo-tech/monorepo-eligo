@@ -43,6 +43,7 @@ from app.domain.managers.models import Manager, ManagerInteraction
 from app.domain.pipeline.models import Application
 from app.domain.projects.models import Project
 from app.domain.searches.models import SavedSearch
+from app.domain.subscriptions import service as subscriptions
 from app.domain.tenants import service as tenants_service
 
 ORG_A = "org_alpha"
@@ -98,6 +99,11 @@ async def _admit(org_id: str) -> uuid.UUID:
         tenant = await tenants_service.get_or_create(
             session, clerk_org_id=org_id, name=org_id
         )
+        # Paid: this file proves isolation, `test_paywall.py` the paywall.
+        await subscriptions.set_subscription(
+            session, tenant_id=tenant.id, plan="internal", paid_until=None
+        )
+        await session.commit()
         return tenant.id
 
 

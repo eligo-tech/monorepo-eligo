@@ -461,11 +461,12 @@ async def test_an_admin_erases_through_the_api_and_sees_it_in_the_log() -> None:
 
 
 async def test_a_recruiter_cannot_erase() -> None:
-    from app.core.auth import RECRUITER, Actor, get_current_actor
+    from app.core.auth import RECRUITER, Actor, get_current_actor_unpaid
     from app.main import app
 
     cid = await _api_person("Api Person")
-    app.dependency_overrides[get_current_actor] = lambda: Actor(
+    # Erasure is reached through the paywall-free door (Art. 17).
+    app.dependency_overrides[get_current_actor_unpaid] = lambda: Actor(
         tenant_id=settings.default_tenant_id, user_id="u_rec", name="R", role=RECRUITER, role_known=True
     )
     try:
