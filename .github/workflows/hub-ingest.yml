@@ -49,6 +49,14 @@ on:
         required: false
         default: false
         type: boolean
+      eures_only:
+        # Austria + Switzerland alone (scripts/hub_eures.py + AT/CH liveness),
+        # then the snapshot — e.g. after a failed `eures` job. Skips every BA
+        # job; GitHub's "re-run job" would re-run all of them after it.
+        description: "Only EURES (AT/CH) and the snapshot"
+        required: false
+        default: false
+        type: boolean
       liveness_checks:
         description: "BA suspects to check in the second liveness job (0 = none)"
         required: false
@@ -61,6 +69,7 @@ concurrency:
 
 jobs:
   ingest:
+    if: ${{ github.event.inputs.eures_only != 'true' }}
     runs-on: ubuntu-latest
     # The listing only: ad text for the week's ~77k new ads (~11k/day) would
     # take ~9 h of paced detail calls, so the two ad-text jobs below own it,
@@ -100,7 +109,7 @@ jobs:
   # second job continues where the first stopped.
   ad-text-1:
     needs: ingest
-    if: ${{ !cancelled() && github.event.inputs.agencies_only != 'true' }}
+    if: ${{ !cancelled() && github.event.inputs.agencies_only != 'true' && github.event.inputs.eures_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -122,7 +131,7 @@ jobs:
 
   ad-text-2:
     needs: ad-text-1
-    if: ${{ !cancelled() && github.event.inputs.agencies_only != 'true' }}
+    if: ${{ !cancelled() && github.event.inputs.agencies_only != 'true' && github.event.inputs.eures_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -147,7 +156,7 @@ jobs:
   # rules + 20k model reads; a week's new texts are ~77k.
   ad-contacts:
     needs: ad-text-2
-    if: ${{ !cancelled() && github.event.inputs.agencies_only != 'true' }}
+    if: ${{ !cancelled() && github.event.inputs.agencies_only != 'true' && github.event.inputs.eures_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 340
     steps:
@@ -219,7 +228,7 @@ jobs:
     needs: eures
     # A failed ingest says nothing about whether ads closed; a CANCELLED run
     # (someone stopped it) must not start five more hours.
-    if: ${{ !cancelled() && github.event.inputs.agencies_only != 'true' }}
+    if: ${{ !cancelled() && github.event.inputs.agencies_only != 'true' && github.event.inputs.eures_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 340
     steps:
@@ -241,7 +250,7 @@ jobs:
 
   liveness-more:
     needs: liveness
-    if: ${{ !cancelled() && github.event.inputs.agencies_only != 'true' }}
+    if: ${{ !cancelled() && github.event.inputs.agencies_only != 'true' && github.event.inputs.eures_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 340
     steps:
@@ -269,7 +278,7 @@ jobs:
   # that decides whether Markt offers the size filter (>= 30%).
   headcount:
     needs: liveness-more
-    if: ${{ !cancelled() && github.event.inputs.agencies_only != 'true' }}
+    if: ${{ !cancelled() && github.event.inputs.agencies_only != 'true' && github.event.inputs.eures_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 200
     steps:
