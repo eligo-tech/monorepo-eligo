@@ -186,12 +186,12 @@ async def test_a_section_the_facet_names_beyond_u_is_read() -> None:
 # whole shard — and the night — failed; the same pages answered fine later.
 
 
-def _refusing(source: _Source, where: str, times: int):
+def _refusing(source: _Source, where: str, times: int, page: int = 2):
     refused = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content or b"{}")
-        if body.get("where") == where and body.get("page") == 2 and refused["n"] < times:
+        if body.get("where") == where and body.get("page") == page and refused["n"] < times:
             refused["n"] += 1
             return httpx.Response(422, json={"detail": "ingest precondition failed: HTTP 503"})
         return source.handler(request)
@@ -214,6 +214,60 @@ async def test_a_page_refused_every_time_still_fails_the_shard(monkeypatch) -> N
     code = await hub_eures.run(_refusing(source, "at13", times=99), since=1, delay=0)
 
     assert code == 1
+
+
+# --- a failed shard is read again at the end of the run (run 49007610764) ----
+# 2026-12-13: page 4 of at31/i was refused on all three tries inside one
+# minute; the same page answered at once the next morning. One shard of 830
+# ads failed the whole job.
+
+
+async def test_a_shard_that_fails_its_tries_is_read_again_at_the_end(monkeypatch) -> None:
+    monkeypatch.setattr("scripts.hub_eures.asyncio.sleep", _no_sleep)
+    source = _Source({"at13": 120, "ch04": 60})
+    code = await hub_eures.run(
+        _refusing(source, "at13", times=hub_eures._PAGE_ATTEMPTS), since=1, delay=0
+    )
+
+    assert code == 0
+    read = [(b["where"], b["page"]) for b in source.ingests]
+    # Resumed at the refused page, after the other shards — page 1 not read twice.
+    assert [p for w, p in read if w == "at13"] == [1, 2, 3]
+    assert read.index(("at13", 2)) > read.index(("ch04", 2))
+
+
+async def test_a_bucket_whose_first_page_fails_is_planned_again_at_the_end(monkeypatch) -> None:
+    monkeypatch.setattr("scripts.hub_eures.asyncio.sleep", _no_sleep)
+    source = _Source({"at31": 15_000, "ch04": 60}, sectors={"at31": {"c": 9_000, "o": 6_000}})
+    code = await hub_eures.run(
+        _refusing(source, "at31", times=hub_eures._PAGE_ATTEMPTS, page=1), since=1, delay=0
+    )
+
+    assert code == 0
+    asked = collections.Counter((b["where"], b.get("sector")) for b in source.ingests)
+    assert asked[("at31", "c")] == 180 and asked[("at31", "o")] == 120
+
+
+async def test_the_second_try_waits_for_the_source_to_recover(monkeypatch) -> None:
+    sleeps: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    monkeypatch.setattr("scripts.hub_eures.asyncio.sleep", sleep)
+    source = _Source({"at13": 120})
+    await hub_eures.run(_refusing(source, "at13", times=hub_eures._PAGE_ATTEMPTS), since=1, delay=0)
+
+    assert max(sleeps) >= hub_eures._RETRY_AFTER - 1
+
+
+async def test_a_shard_that_fails_again_at_the_end_fails_the_run(monkeypatch, capsys) -> None:
+    monkeypatch.setattr("scripts.hub_eures.asyncio.sleep", _no_sleep)
+    source = _Source({"at13": 120, "ch04": 60})
+    code = await hub_eures.run(_refusing(source, "at13", times=99), since=1, delay=0)
+
+    assert code == 1
+    assert "FAILED: 1 shard(s) unread: at13" in capsys.readouterr().err
 
 
 async def _no_sleep(*_args, **_kw) -> None:
