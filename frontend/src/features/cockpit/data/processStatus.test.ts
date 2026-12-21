@@ -215,8 +215,12 @@ describe('processStatus — German', () => {
 
 describe('processStatus — English', () => {
   beforeEach(() => setLang('en'))
+  afterEach(() => vi.useRealTimers())
 
   it('translates every sentence, dates day-first', () => {
+    // Before the dates, as in the German case: from 15.12. on a dated
+    // presentation reads "Presented on" (ELI-98), and this test went red.
+    vi.useFakeTimers({ now: new Date('2026-12-04T12:00:00Z') })
     expect(processStatus(card([s('feedback-1', 'Feedback', 'current')]))).toBe('Feedback pending')
     expect(processStatus(card([s('interview', 'Interview', 'current', DATE_ONLY)]))).toBe(
       'Interview on 14/12/2026',

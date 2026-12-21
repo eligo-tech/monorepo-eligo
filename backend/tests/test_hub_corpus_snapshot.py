@@ -82,3 +82,67 @@ async def test_the_refresh_endpoint_is_machine_only_and_stores_both(monkeypatch)
     assert resp.status_code == 200, resp.text
     assert set(resp.json()) == {"computed_at", "open_postings"}
     assert await _snapshot_rows() == 2
+
+
+# --- the weekly refresh outgrew the database's 2-minute limit (run 50468879674)
+# 2026-12-20: the region facet — count(DISTINCT vacancy key) GROUP BY region —
+# was cancelled by statement_timeout three times in a row. Measured on prod the
+# next day: 108 s on a quiet database (an index walk over ~680k ads + a sort)
+# against 10 s for DISTINCT first, then a plain count (a hash over one scan),
+# with the same 154 counts.
+
+
+async def test_the_refresh_never_counts_distinct_inside_a_group() -> None:
+    from sqlalchemy import event
+
+    from app.core.database import engine
+
+    await _ingest(StubAdapter())
+    statements: list[str] = []
+
+    def record(_conn, _cursor, statement, *_args) -> None:
+        statements.append(" ".join(statement.split()).lower())
+
+    event.listen(engine.sync_engine, "before_cursor_execute", record)
+    try:
+        async with SessionLocal() as s:
+            await service.refresh_corpus_snapshots(s)
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", record)
+
+    grouped = [q for q in statements if "group by" in q and "count(distinct" in q]
+    assert grouped == []
+
+
+async def test_a_vacancy_seen_twice_in_a_region_counts_once() -> None:
+    await _ingest(StubAdapter())
+    async with SessionLocal() as s:
+        rows = (await s.execute(select(service.HubJobPosting).where(service.HubJobPosting.is_active))).scalars().all()
+        assert len(rows) >= 3
+        for row in rows:
+            row.region, row.berufsfeld = "BAYERN", "Verkauf"
+        rows[0].vacancy_key = rows[1].vacancy_key = "same-role"  # one role, two ads
+        rows[2].vacancy_key = None  # unkeyed: counts as itself
+        await s.commit()
+        facets = await service._corpus_facets(s)
+
+    expected = len(rows) - 1
+    assert facets["regions"] == [{"value": "BAYERN", "count": expected}]
+    assert facets["berufsfelder"] == [{"value": "Verkauf", "count": expected}]
+
+
+async def test_the_refresh_gets_its_own_time_limit_on_postgres() -> None:
+    executed: list[str] = []
+
+    class _Pg:
+        class bind:  # noqa: N801 — mimics session.bind.dialect.name
+            class dialect:  # noqa: N801
+                name = "postgresql"
+
+        async def execute(self, statement, *_a, **_k) -> None:
+            executed.append(str(statement))
+
+    await service._snapshot_time_limit(_Pg())
+
+    assert executed == [f"SET LOCAL statement_timeout = '{service._SNAPSHOT_BUDGET_MS}ms'"]
+    assert service._SNAPSHOT_BUDGET_MS >= 600_000
