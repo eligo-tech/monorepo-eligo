@@ -44,7 +44,7 @@ from app.domain.hub.spelling import (
 )
 from app.domain.hub.adapters.base import FetchResult, SourceAdapter, SourcedPosting, SourceQuery
 from app.domain.hub.families import job_family
-from app.domain.hub.vacancy import vacancy_count, vacancy_key
+from app.domain.hub.vacancy import vacancy_count, vacancy_counts_by, vacancy_key
 from app.domain.hub.models import (
     JOB_FAMILY_RULES,
     UNCLASSIFIED,
@@ -1140,9 +1140,23 @@ async def _stored_or_live(session: AsyncSession, name: str, compute) -> dict:
     return value
 
 
+#: The weekly refresh's own statement_timeout. The database's 2 minutes guard
+#: requests; this is one machine-only job a week, at the end of hours of writes
+#: (run 50468879674: the region facet cancelled three times in a row).
+_SNAPSHOT_BUDGET_MS = 600_000
+
+
+async def _snapshot_time_limit(session: AsyncSession) -> None:
+    """Raise statement_timeout for this transaction only (SET LOCAL ends at the
+    refresh's commit). Postgres only — SQLite has no statement timeout."""
+    if session.bind.dialect.name == "postgresql":
+        await session.execute(sql_text(f"SET LOCAL statement_timeout = '{_SNAPSHOT_BUDGET_MS}ms'"))
+
+
 async def refresh_corpus_snapshots(session: AsyncSession) -> dict:
     """Recompute Markt's totals and filter counts and store them, replacing the
     previous ones. Machine-only, called at the end of the weekly jobs."""
+    await _snapshot_time_limit(session)
     computed_at = dt.datetime.now(dt.UTC)
     stats = await _corpus_stats(session)
     facets = await _corpus_facets(session)
@@ -1238,24 +1252,20 @@ async def _corpus_facets(session: AsyncSession) -> dict:
     keeps the UI from offering filters that return nothing.
     """
     regions = await session.execute(
-        select(HubJobPosting.region, vacancy_count())
-        .where(
+        vacancy_counts_by(
+            HubJobPosting.region,
             HubJobPosting.is_active.is_(True),
             HubJobPosting.region.is_not(None),
             _employer_posting(),
         )
-        .group_by(HubJobPosting.region)
-        .order_by(vacancy_count().desc())
     )
     fields = await session.execute(
-        select(HubJobPosting.berufsfeld, vacancy_count())
-        .where(
+        vacancy_counts_by(
+            HubJobPosting.berufsfeld,
             HubJobPosting.is_active.is_(True),
             HubJobPosting.berufsfeld.is_not(None),
             _employer_posting(),
         )
-        .group_by(HubJobPosting.berufsfeld)
-        .order_by(vacancy_count().desc())
     )
     tech = await session.scalar(
         select(vacancy_count()).where(

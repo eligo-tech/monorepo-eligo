@@ -101,6 +101,22 @@ def vacancy_count():
     return func.count(func.distinct(func.coalesce(HubJobPosting.vacancy_key, cast(HubJobPosting.id, String))))
 
 
+def vacancy_counts_by(column, *where):
+    """(value, open vacancies) per value of `column`, most first — the same
+    counts as `vacancy_count()` grouped by `column`, written so Postgres can
+    answer them in one scan: DISTINCT (value, key) first, then a plain count.
+
+    count(DISTINCT …) inside a GROUP BY can only be sorted; on prod
+    (2026-12-21, ~680k open ads) that was 108 s for the region facet against
+    10 s for this, and the 2-minute statement_timeout cancelled the weekly
+    snapshot (run 50468879674).
+    """
+    key = func.coalesce(HubJobPosting.vacancy_key, cast(HubJobPosting.id, String))
+    pairs = select(column.label("value"), key.label("vacancy")).where(*where).distinct().subquery()
+    count = func.count().label("vacancies")
+    return select(pairs.c.value, count).group_by(pairs.c.value).order_by(count.desc())
+
+
 async def backfill(session: AsyncSession, *, limit: int) -> dict[str, int]:
     """Key up to `limit` open ads that have none; how many remain."""
     rows = (await session.execute(
