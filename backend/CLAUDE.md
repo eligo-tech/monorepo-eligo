@@ -107,6 +107,21 @@ These are enforced in code. Do not route around them.
   by `tenant_id`.** Services take `tenant_id` explicitly; never query
   cross-tenant.
 
+### 2.3a Every workspace pays (the paywall, 2026-12-08)
+- `core/auth.get_current_actor` refuses with **402** `{code: "payment_required"}`
+  unless `tenant_subscriptions` holds the workspace's row with plan `internal`,
+  or `paid` and `paid_until` ≥ today (Berlin). No row = unpaid. Everything
+  built on it (`get_current_tenant`, `require_admin`, …) inherits it; MCP
+  checks the same in `mcp/server._run`. Auth disabled = not gated.
+- Open to an unpaid workspace, via `get_current_actor_unpaid` only:
+  `GET /billing/subscription` and the erasure routes (`require_admin_to_erase`
+  — GDPR Art. 17 is owed regardless of payment). `tests/test_paywall.py`
+  declares that set and attacks every other user route as an unpaid
+  workspace. Machine routes (`ELIGO_INGEST_TOKEN`) are not gated.
+- The app role may only SELECT the table (migration 0093, `apply_rls`);
+  `scripts/set_subscription.py` (owner connection) unlocks and locks. Never a
+  Railway env var.
+
 ### 2.4 Human-in-the-loop gates
 - Low-confidence extraction → human review queue (not auto-committed).
 - Enrichment from a third-party/public source → GDPR Art. 14 notification is

@@ -19,6 +19,7 @@ from app.core.config import settings
 from app.core.database import AdminSessionLocal, admin_engine, engine
 from app.domain.candidates.models import Candidate
 from app.domain.features import service as features
+from app.domain.subscriptions import service as subscriptions
 from app.domain.tenants import service as tenants
 from tests.test_mcp_endpoint import _call, _clerk, _token  # noqa: F401 — _clerk is autouse
 
@@ -41,6 +42,11 @@ async def _workspace(org: str, person: str) -> uuid.UUID:
         await s.commit()
         await s.execute(text(_PIN), {"t": str(tenant.id)})
         s.add(Candidate(tenant_id=tenant.id, full_name=person))
+        await s.commit()
+        await s.execute(text(_PIN), {"t": str(tenant.id)})
+        await subscriptions.set_subscription(
+            s, tenant_id=tenant.id, plan="internal", paid_until=None
+        )
         await s.commit()
         await s.execute(text(_PIN), {"t": str(tenant.id)})
         await features.accept(

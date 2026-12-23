@@ -45,6 +45,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.domain.features import service as features
 from app.domain.proposals import service as proposals
+from app.domain.subscriptions import service as subscriptions
 from app.domain.tenants import service as tenants
 from app.mcp.auth import ClerkOAuthVerifier
 from app.core.ratelimit import MCP as limiter
@@ -124,6 +125,14 @@ async def _run(spec: ActionSpec, args: dict[str, Any]) -> dict:
                 f"it (organization {org_id})."
             )
         await auth._set_tenant_guc(db, tenant.id)
+        # The paywall, as on every REST route (`auth.get_current_actor`).
+        try:
+            await subscriptions.ensure_paid(db, tenant_id=tenant.id)
+        except subscriptions.PaymentRequired:
+            raise ToolError(
+                "Für diesen Eligo-Arbeitsbereich besteht kein aktives Abonnement. "
+                "Bitte wenden Sie sich an Eligo Labs."
+            ) from None
         try:
             await features.ensure_enabled(db, tenant_id=tenant.id, key="mcp")
         except features.FeatureDisabled as exc:

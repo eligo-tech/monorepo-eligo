@@ -489,6 +489,12 @@ export const EN: Record<string, string> = {
   'diesen Monat': 'this month',
   'Diesen Vorschlag gibt es in diesem Workspace nicht.': 'This proposal does not exist in this workspace.',
   'Dieser Arbeitsbereich ist noch nicht freigeschaltet': 'This workspace has not been unlocked yet',
+  'Abonnement erforderlich': 'Subscription required',
+  'Das Abonnement dieses Arbeitsbereichs ist am {date} abgelaufen.': "This workspace's subscription expired on {date}.",
+  'Für diesen Arbeitsbereich besteht kein aktives Abonnement.': 'This workspace has no active subscription.',
+  'Ihre Daten bleiben vollständig erhalten. Sobald das Abonnement aktiv ist, ist der Arbeitsbereich mit Markt, Kandidaten, Mandaten und KI-Zugriff sofort wieder verfügbar.':
+    'Your data is kept in full. As soon as the subscription is active, the workspace — Markt, candidates, mandates and AI access — is available again immediately.',
+  'Abonnement anfragen': 'Request a subscription',
   'Dieser Kontakt gehört zu einer anderen Firma.': 'This contact belongs to a different company.',
   'Dieser Text steht später wörtlich in der Benachrichtigung an die Person („Wir haben Ihre Daten aus folgender Quelle erhalten: …“). Wer sich nicht selbst gemeldet hat, muss nach Art. 14 DSGVO informiert werden — ohne festgehaltene Herkunft lässt sich das hinterher nicht mehr beurteilen.': 'This text appears verbatim in the notice sent to the person (“We received your data from the following source: …”). Anyone who did not approach us themselves must be informed under GDPR Art. 14 — without a recorded origin that cannot be judged later.',
   'Dieser Vorschlag ist bereits entschieden oder abgelaufen.': 'This proposal has already been decided or has expired.',

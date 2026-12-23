@@ -109,10 +109,17 @@ def _text(result: dict) -> str:
     return " ".join(c.get("text", "") for c in result.get("content", []))
 
 
-async def _admit(*, consent: bool = True) -> uuid.UUID:
+async def _admit(*, consent: bool = True, paid: bool = True) -> uuid.UUID:
+    from app.domain.subscriptions import service as subscriptions
+
     async with SessionLocal() as s:
         tenant = await tenants.get_or_create(s, clerk_org_id=ORG, name="Admitted GmbH")
         await s.commit()
+        if paid:
+            await subscriptions.set_subscription(
+                s, tenant_id=tenant.id, plan="internal", paid_until=None
+            )
+            await s.commit()
         if consent:
             await features.accept(
                 s,
@@ -199,6 +206,14 @@ async def test_without_admin_consent_the_call_is_refused() -> None:
     assert "zustimmen" in _text(result)
     # …and says where: a new user cannot guess there is a settings section.
     assert "Einstellungen → KI-Funktionen" in _text(result)
+
+
+async def test_an_unpaid_workspace_is_refused_even_with_consent() -> None:
+    """The paywall covers MCP too — otherwise Markt stays free through Claude."""
+    await _admit(paid=False)
+    result = await _call("market_postings")
+    assert result["isError"] is True
+    assert "Abonnement" in _text(result)
 
 
 async def test_the_operator_switch_closes_it_for_everyone(monkeypatch) -> None:
@@ -434,12 +449,11 @@ async def test_too_many_open_proposals_is_a_readable_tool_error(monkeypatch) -> 
 
 async def test_consent_to_the_read_only_terms_does_not_cover_proposals() -> None:
     """The 2026-10-29 terms said "nur lesend". Proposing needs the new version."""
+    tenant_id = await _admit(consent=False)
     async with SessionLocal() as s:
-        tenant = await tenants.get_or_create(s, clerk_org_id=ORG, name="Admitted GmbH")
-        await s.commit()
         from app.domain.features.models import TenantFeatureConsent
 
-        s.add(TenantFeatureConsent(tenant_id=tenant.id, feature="mcp",
+        s.add(TenantFeatureConsent(tenant_id=tenant_id, feature="mcp",
                                    terms_version="2026-10-29", accepted_by="Admin"))
         await s.commit()
     result = await _call("pipeline_processes")
