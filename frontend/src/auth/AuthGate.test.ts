@@ -18,6 +18,10 @@ describe('admissionAfterFailure', () => {
     expect(admissionAfterFailure(new ApiError(403, 'kein Arbeitsbereich'))).toBe('refused')
   })
 
+  it('locks on 402 — the workspace exists but has no paid subscription', () => {
+    expect(admissionAfterFailure(new ApiError(402, '{"detail":{"code":"payment_required"}}'))).toBe('unpaid')
+  })
+
   it('does not refuse on 401 — an unrefreshed token is not a missing workspace', () => {
     expect(admissionAfterFailure(new ApiError(401, 'missing bearer token'))).toBe('unreachable')
   })

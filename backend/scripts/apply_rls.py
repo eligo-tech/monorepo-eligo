@@ -128,6 +128,11 @@ async def _ensure_app_role(conn) -> None:
 
     for statement in app_role_privileges(role):
         await conn.execute(text(statement))
+    # The paywall: read-only for the app, so no workspace can pay itself.
+    from app.domain.subscriptions.models import app_role_privileges as paywall_privileges
+
+    for statement in paywall_privileges(role):
+        await conn.execute(text(statement))
     print(f"  ✓ app role {role} ready (NOBYPASSRLS) + DML grants · {login}")
 
 

@@ -978,6 +978,12 @@ export const api = {
   /** Who the server thinks you are, and what you may do. */
   me: () => request<MeDTO>('/me'),
 
+  /** The paywall's own answer — open to an UNPAID workspace (402 elsewhere). */
+  subscription: () =>
+    request<{ paid: boolean; plan: string | null; paid_until: string | null }>(
+      '/billing/subscription',
+    ),
+
   /** What has changed on one record, newest first, from the ledger. */
   history: (entityType: string, entityId: string) =>
     request<HistoryEntryDTO[]>(`/verification/history/${entityType}/${entityId}`),

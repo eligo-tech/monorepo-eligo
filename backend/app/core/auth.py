@@ -28,6 +28,7 @@ from app.core.config import settings
 from app.core.context import ActorRef, current_actor_var
 from app.core.database import current_tenant_var, get_db
 from app.core.logging import get_logger
+from app.domain.subscriptions import service as subscriptions_service
 from app.domain.tenants import service as tenants_service
 
 logger = get_logger(__name__)
@@ -362,11 +363,13 @@ def _remembered(actor: Actor) -> Actor:
     return actor
 
 
-async def get_current_actor(
+async def get_current_actor_unpaid(
     creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
     db: AsyncSession = Depends(get_db),
 ) -> Actor:
-    """Resolve WHO and WHICH WORKSPACE, and pin the tenant for RLS.
+    """Resolve WHO and WHICH WORKSPACE, and pin the tenant for RLS — WITHOUT
+    the paywall. Only the routes declared in `tests/test_paywall.py` may
+    depend on this directly; everything else uses `get_current_actor`.
 
     auth disabled → the default tenant as an admin, so the local demo and the
     tests are not locked out of their own settings. auth enabled → verify the
@@ -418,6 +421,33 @@ async def get_current_actor(
     ))
 
 
+async def get_current_actor(
+    actor: Actor = Depends(get_current_actor_unpaid),
+    db: AsyncSession = Depends(get_db),
+) -> Actor:
+    """The paywall. Every workspace pays — no row in `tenant_subscriptions`,
+    or `paid_until` before today (Berlin), is 402 on every route that depends
+    on this, directly or through `get_current_tenant` / `require_admin`.
+
+    Auth disabled (local demo, tests) is not gated, like admission.
+    `tests/test_paywall.py` attacks every route as an unpaid workspace.
+    """
+    if not settings.auth_enabled:
+        return actor
+    try:
+        await subscriptions_service.ensure_paid(db, tenant_id=actor.tenant_id)
+    except subscriptions_service.PaymentRequired:
+        raise HTTPException(
+            status.HTTP_402_PAYMENT_REQUIRED,
+            {
+                "code": "payment_required",
+                "message": "Für diesen Arbeitsbereich besteht kein aktives "
+                "Abonnement. Bitte wenden Sie sich an Eligo Labs.",
+            },
+        ) from None
+    return actor
+
+
 async def get_current_tenant(actor: Actor = Depends(get_current_actor)) -> uuid.UUID:
     """The workspace for this request. Unchanged for every existing caller."""
     return actor.tenant_id
@@ -454,6 +484,15 @@ async def require_admin_to_delete(actor: Actor = Depends(get_current_actor)) -> 
             + ("" if actor.role_known else " (Das Token enthält keine Rolle.)"),
         )
     return actor
+
+
+async def require_admin_to_erase(actor: Actor = Depends(get_current_actor_unpaid)) -> Actor:
+    """`require_admin_to_delete` WITHOUT the paywall, for GDPR erasure only.
+
+    The workspace is the controller and owes Art. 17 whether or not it pays
+    us; an unpaid workspace must still be able to erase a person.
+    """
+    return await require_admin_to_delete(actor)
 
 
 async def get_ingest_tenant(

@@ -42,6 +42,8 @@ DECLARED_PUBLIC_ROUTES: set[tuple[str, str]] = {
 _AUTH_DEPENDENCIES = {
     "get_current_tenant",
     "get_current_actor",
+    # The same person, without the paywall (billing status, erasure).
+    "get_current_actor_unpaid",
     "require_admin",
     "get_ingest_tenant",
 }

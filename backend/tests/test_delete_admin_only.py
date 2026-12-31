@@ -17,7 +17,7 @@ import pytest
 from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
 
-from app.core.auth import RECRUITER, Actor, get_current_actor
+from app.core.auth import RECRUITER, Actor, get_current_actor, get_current_actor_unpaid
 from app.core.config import settings
 
 #: DELETE routes a recruiter may still call, and why. Each one removes
@@ -51,7 +51,7 @@ DELETING_POSTS: set[tuple[str, str]] = {
     ("POST", "/candidates/{candidate_id}/restore"),
 }
 
-_ADMIN_GUARDS = {"require_admin", "require_admin_to_delete"}
+_ADMIN_GUARDS = {"require_admin", "require_admin_to_delete", "require_admin_to_erase"}
 
 
 def _routes(router):
@@ -118,7 +118,10 @@ def _concrete(path: str) -> str:
 async def test_a_recruiter_gets_403_on_every_delete(method: str, path: str) -> None:
     from app.main import app
 
-    app.dependency_overrides[get_current_actor] = lambda: Actor(
+    # Both doors: erasure hangs on the unpaid one (Art. 17 outranks the paywall).
+    app.dependency_overrides[get_current_actor] = app.dependency_overrides[
+        get_current_actor_unpaid
+    ] = lambda: Actor(
         tenant_id=settings.default_tenant_id,
         user_id="u_rec",
         name="R. Ecruiter",
