@@ -114,6 +114,9 @@ _SEARCH_NOTE = " · website found by web search"
 #: next day — not within the same daily run, which would re-pick the same
 #: companies batch after batch while the provider is down.
 SEARCH_FAILED_RETRY_AFTER = dt.timedelta(days=1)
+#: Workspaces share one batch's `BATCH_SECONDS`. A read still unfinished after
+#: at least this long is the site's fault; with less, only the clock's.
+FAIR_SECONDS = 45
 
 
 @dataclasses.dataclass(frozen=True)
@@ -401,7 +404,8 @@ async def check_companies(
     """Read up to `limit` of this workspace's companies' Impressum; see the
     module docstring. `searcher` (`website_search.WebSearch`, or None: no
     finder) proposes websites for companies whose own found nothing.
-    Unfinished reads are not recorded — picked again."""
+    A read unfinished after `FAIR_SECONDS` is an error, asked again after a
+    week; one cut short sooner, or never begun, is picked again."""
     now = now or dt.datetime.now(dt.UTC)
     work = await _due(session, tenant_id, now, limit, searcher.remaining if searcher is not None else 0)
     await session.commit()  # no transaction held open across network fetches
@@ -411,9 +415,11 @@ async def check_companies(
     reserved = sum(item.search_only for item in work)
     budget = _Budget(free=max(0, (searcher.remaining if searcher is not None else 0) - reserved))
     found: dict[uuid.UUID, dict] = {}
+    started: set[uuid.UUID] = set()
 
     async def one(item: _Work) -> dict:
         async with gate:
+            started.add(item.company_id)
             return await _read(fetcher, item, pages, searcher, now, budget, found)
 
     tasks = [asyncio.ensure_future(one(item)) for item in work]
@@ -422,19 +428,26 @@ async def check_companies(
     # Decide which reads finished BEFORE cancelling anything: cancelling one
     # company's read cancels a page fetch another company awaits too, and that
     # one would then be "done" as cancelled (review of #267).
+    # Likewise who was asked: a cancelled read frees its slot for a waiting one.
     finished = [task.done() and not task.cancelled() for task in tasks]
+    asked = frozenset(started) if seconds >= FAIR_SECONDS else frozenset()
     for task, ok in zip(tasks, finished, strict=True):
         if not ok:
             task.cancel()
 
     counts = {"checked": 0, **{status: 0 for status in COUNTS}, **dict.fromkeys(SEARCH_COUNTS, 0)}
     for item, task, ok in zip(work, tasks, finished, strict=True):
-        if not ok:
+        if not ok and item.company_id not in asked:
             # Picked again next batch; only a search already paid for is kept.
             if (search := found.get(item.company_id)) is not None:
                 await _keep_search(session, tenant_id, item.company_id, search)
             continue
-        if task.exception() is not None:
+        if not ok:
+            # Unrecorded, it would be picked again by every batch and hold
+            # each one for its whole time (as in the corpus job, #359).
+            logger.warning("company impressum check unfinished: %s", item.company_id)
+            result = {"status": SITE_ERROR, "domain": None, "search": found.get(item.company_id) or item.search}
+        elif task.exception() is not None:
             logger.warning("company impressum check failed: %s", type(task.exception()).__name__)
             result = {"status": SITE_ERROR, "domain": None, "search": found.get(item.company_id)}
         else:

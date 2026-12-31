@@ -285,6 +285,64 @@ async def test_two_companies_on_one_slow_domain_do_not_lose_the_batch() -> None:
     assert (await _get(fast)).impressum["status"] == "verified"
 
 
+async def _run_slow(tenant: uuid.UUID, now: dt.datetime = NOW, *, searcher=None) -> tuple[dict, _Slow]:
+    fetcher = _Slow(_tempton())
+    async with SessionLocal() as s:
+        out = await impressum.check_companies(
+            s, tenant_id=tenant, fetcher=fetcher, searcher=searcher, limit=20, now=now, seconds=0.5
+        )
+    return out, fetcher
+
+
+async def test_a_site_that_never_finishes_is_an_error_for_a_week(monkeypatch) -> None:
+    # As in the corpus job (#359, run 52843615720): unrecorded, it was picked
+    # again by every batch, and each one waited out its whole time for it.
+    monkeypatch.setattr(impressum, "FAIR_SECONDS", 0.5)
+    tenant = uuid.uuid4()
+    slow = await _company(tenant, "Aaa Slow GmbH", domain="slow.de")
+    await _company(tenant, "Tempton Group GmbH", domain="tempton.de")
+    out, _ = await _run_slow(tenant)
+    assert (out["checked"], out["verified"], out["error"]) == (2, 1, 1)
+    facts = (await _get(slow)).impressum
+    assert facts["status"] == "error" and "vat_id" not in facts
+
+    assert (await _run_slow(tenant, NOW + dt.timedelta(days=1)))[0]["checked"] == 0
+    assert (await _run_slow(tenant, NOW + dt.timedelta(days=8)))[0]["error"] == 1
+
+
+async def test_a_company_the_batch_never_got_to_is_not_an_error(monkeypatch) -> None:
+    monkeypatch.setattr(impressum, "FAIR_SECONDS", 0.5)
+    monkeypatch.setattr(impressum, "CONCURRENCY", 1)
+    tenant = uuid.uuid4()
+    await _company(tenant, "Aaa Slow GmbH", domain="slow.de")
+    waiting = await _company(tenant, "Tempton Group GmbH", domain="tempton.de")
+    out, _ = await _run_slow(tenant)
+    assert out["checked"] == 1 and out["error"] == 1
+    assert (await _get(waiting)).impressum is None
+
+
+async def test_a_read_cut_short_by_another_workspace_is_not_an_error() -> None:
+    # Workspaces share one batch's time: the last may get seconds only, which
+    # says nothing about the site.
+    tenant = uuid.uuid4()
+    slow = await _company(tenant, "Aaa Slow GmbH", domain="slow.de")
+    out, _ = await _run_slow(tenant)  # 0.5 s, far below FAIR_SECONDS
+    assert out["checked"] == 0 and (await _get(slow)).impressum is None
+
+
+async def test_an_unfinished_read_keeps_the_search_already_paid_for(monkeypatch) -> None:
+    monkeypatch.setattr(impressum, "FAIR_SECONDS", 0.5)
+    tenant = uuid.uuid4()
+    cid = await _company(tenant, "Slow Bau GmbH")
+    await _run_slow(tenant, searcher=_Search(["https://slow.de/"]))
+    for days in (8, 16):  # still stuck a week later: the stored answer survives that too
+        facts = (await _get(cid)).impressum
+        assert facts["status"] == "error" and facts["search"]["domains"] == ["slow.de"]
+        again = _Search(["https://elsewhere.de/"])
+        out, _ = await _run_slow(tenant, NOW + dt.timedelta(days=days), searcher=again)
+        assert again.queries == [] and out["error"] == 1
+
+
 def test_values_are_found_on_the_page_as_printed() -> None:
     # Review of #267: "CHE-123.456.789" on the page, "CHE123456789" stored;
     # a court broken across lines.
