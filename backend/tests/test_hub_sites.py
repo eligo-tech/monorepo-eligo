@@ -9,6 +9,7 @@ named in the Impressum are parsed but never stored.
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import pathlib
 import uuid
@@ -206,6 +207,27 @@ async def test_robots_txt_is_respected(public_dns) -> None:
     async with httpx.AsyncClient(transport=_transport(routes)) as client:
         page = await sites.SiteFetcher(client=client, per_host_delay=0).get("https://firma.de/")
     assert page.status == sites.STATUS_BLOCKED
+
+
+async def test_a_trickling_robots_txt_ends_in_time_and_the_page_is_not_asked(public_dns, monkeypatch) -> None:
+    # `timeout=` bounds each read; a robots.txt sent byte by byte never hits it.
+    monkeypatch.setattr(sites, "_FETCH_SECONDS", 0.2)
+    asked: list[str] = []
+
+    async def trickle():
+        for _ in range(60):
+            yield b"#"
+            await asyncio.sleep(0.05)
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(str(request.url))
+        return httpx.Response(200, content=trickle())
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        fetcher = sites.SiteFetcher(client=client, per_host_delay=0)
+        page = await asyncio.wait_for(fetcher.get("https://firma.de/"), 1.5)
+    assert page.status == sites.STATUS_ERROR and page.note == "robots.txt timed out"  # "not now"
+    assert asked == ["https://firma.de/robots.txt"]  # its rules unknown: not crawled
 
 
 async def test_an_agencys_own_redirect_is_followed(public_dns) -> None:

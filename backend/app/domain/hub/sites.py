@@ -71,7 +71,8 @@ STATUS_ERROR = 2  # network failure
 _MAX_REDIRECTS = 5
 _MAX_HTML = 2_000_000
 #: Whole-fetch limit. `timeout=` bounds each read, not a site that trickles
-#: bytes — and this runs inside the API process.
+#: bytes — and this runs inside the API process. Applies to a robots.txt
+#: (redirects included) and to each page request.
 _FETCH_SECONDS = 20
 #: A network error is "not now", not "not ever".
 ERROR_RETRY_AFTER = dt.timedelta(days=7)
@@ -189,7 +190,13 @@ class SiteFetcher:
         for _ in range(_MAX_REDIRECTS + 1):
             if not await self._safe(current):
                 return SitePage(url, current, STATUS_BLOCKED, None, "not a public host")
-            if not await self._robots_allow(current):
+            try:
+                async with asyncio.timeout(_FETCH_SECONDS):
+                    allowed = await self._robots_allow(current)
+            except TimeoutError:
+                # Its rules are unknown, so the page is not asked: "not now".
+                return SitePage(url, current, STATUS_ERROR, None, "robots.txt timed out")
+            if not allowed:
                 return SitePage(url, current, STATUS_BLOCKED, None, "robots.txt disallows")
             await self._pace(urlparse(current).netloc)
             try:

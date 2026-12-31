@@ -453,10 +453,10 @@ async def _check_employer_sites(client: httpx.AsyncClient, *, budget: int) -> di
     empty = 0
     while totals["checked"] < budget:
         size = min(_EMPLOYER_SITE_BATCH, budget - totals["checked"])
-        # Safe to repeat: a finished read is recorded, an unfinished one is
-        # picked again. A deploy mid-run (2026-11-18: run 44358743908 died on
-        # one 502 after 3h20m) is ridden out; if the API stays down, say what
-        # got done before failing.
+        # Safe to repeat: a finished read is recorded, an unfinished one is an
+        # error asked again after a week. A deploy mid-run (2026-11-18: run
+        # 44358743908 died on one 502 after 3h20m) is ridden out; if the API
+        # stays down, say what got done before failing.
         try:
             response = await _post_retrying(client, f"/hub/employers/sites/check?limit={size}")
         except httpx.HTTPError:
