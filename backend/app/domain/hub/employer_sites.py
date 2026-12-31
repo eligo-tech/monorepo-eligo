@@ -73,7 +73,8 @@ MAX_TRIES = 2
 MAX_ADS = 20
 #: Sites fetched at once. Different hosts; each host is paced by the fetcher.
 CONCURRENCY = 20
-#: A batch stops waiting here; unfinished employers are simply picked again.
+#: A batch stops waiting here. An employer still being read is an error, asked
+#: again after a week; one the batch never got to is picked again.
 #: Kept well under the nightly client's 120 s read timeout.
 BATCH_SECONDS = 90
 
@@ -146,7 +147,13 @@ async def _due(
     """Employers to check: open employer ads, not a suspected sole trader,
     no check that still stands. Employers a workspace adopted come first
     (their reading answers that workspace's company page — 2026-11-18: 1 of
-    206 linked had ever been read), then those no ad names a person for."""
+    206 linked had ever been read), then those no ad names a person for.
+
+    One query per group, the next only while the batch has room. As one query
+    ordered by EXISTS(ad contact), Postgres looked up the ads and contacts of
+    all ~305k employers to pick 20: 31-39 s a batch on prod (2026-12-31).
+    Within a group it walks down `open_postings_count` and stops at the limit:
+    0.6-2 s, the same employers in the same order."""
     standing = exists().where(
         HubSiteCheck.hub_company_id == HubCompany.id,
         or_(
@@ -161,21 +168,27 @@ async def _due(
         HubJobPosting.segment == EMPLOYER,
     )
     named = exists().where(HubAdContact.hub_company_id == HubCompany.id)
-    rows = await session.execute(
-        select(HubCompany.id, HubCompany.name)
-        .where(
-            HubCompany.kind == EMPLOYER,
-            HubCompany.suspected_natural_person.is_not(True),
-            open_ad,
-            ~standing,
-        )
-        .order_by(
-            *([HubCompany.id.in_(linked).desc()] if linked else []),
-            named.asc(), HubCompany.open_postings_count.desc(), HubCompany.id,
-        )
-        .limit(limit)
+    due = select(HubCompany.id, HubCompany.name).where(
+        HubCompany.kind == EMPLOYER,
+        HubCompany.suspected_natural_person.is_not(True),
+        open_ad,
+        ~standing,
     )
-    return [(r.id, r.name) for r in rows]
+    by_ads = (HubCompany.open_postings_count.desc(), HubCompany.id)
+    groups = [due.where(~named).order_by(*by_ads), due.where(named).order_by(*by_ads)]
+    if linked:
+        # A few hundred ids: sorting these by the lookup is cheap.
+        groups = [
+            due.where(HubCompany.id.in_(linked)).order_by(named.asc(), *by_ads),
+            *(group.where(HubCompany.id.not_in(linked)) for group in groups),
+        ]
+    picked: list[tuple[uuid.UUID, str]] = []
+    for group in groups:
+        if len(picked) >= limit:
+            break
+        rows = await session.execute(group.limit(limit - len(picked)))
+        picked += [(r.id, r.name) for r in rows]
+    return picked
 
 
 async def _ads(session: AsyncSession, company_id: uuid.UUID) -> list[tuple[str, str]]:
@@ -261,12 +274,14 @@ async def check_employer_sites(session: AsyncSession, *, fetcher, limit: int = 2
 
     pages: dict[str, asyncio.Task] = {}
     gate = asyncio.Semaphore(CONCURRENCY)
+    started: set[uuid.UUID] = set()
 
-    async def one(name: str, ads) -> list[_Try]:
+    async def one(company_id: uuid.UUID, name: str, ads) -> list[_Try]:
         async with gate:
+            started.add(company_id)
             return await _check(fetcher, name, ads, pages)
 
-    tasks = [asyncio.ensure_future(one(name, ads)) for _, name, ads in work]
+    tasks = [asyncio.ensure_future(one(*item)) for item in work]
     if tasks:
         await asyncio.wait(tasks, timeout=BATCH_SECONDS)
 
@@ -274,12 +289,19 @@ async def check_employer_sites(session: AsyncSession, *, fetcher, limit: int = 2
     observations: dict[str, uuid.UUID] = {}
     # Which finished is decided before cancelling: a cancelled read cancels a
     # page fetch another employer awaits too (review of #267).
+    # Likewise who was asked: a cancelled read frees its slot for a waiting one.
     finished = [task.done() and not task.cancelled() for task in tasks]
+    asked = frozenset(started)
     for (company_id, *_), task, ok in zip(work, tasks, finished, strict=True):
         if not ok:
-            task.cancel()  # picked again next batch; nothing recorded
-            continue
-        if task.exception() is not None:
+            task.cancel()
+            if company_id not in asked:
+                continue  # never asked: picked again next batch
+            # Unrecorded, it would head the queue again and hold every batch
+            # for BATCH_SECONDS (run 52843615720, 2026-12-30).
+            logger.warning("employer site check unfinished after %ss: %s", BATCH_SECONDS, company_id)
+            tries = [_Try(domain="", status=SITE_ERROR)]
+        elif task.exception() is not None:
             logger.warning("employer site check failed: %s", type(task.exception()).__name__)
             tries = [_Try(domain="", status=SITE_ERROR)]
         else:

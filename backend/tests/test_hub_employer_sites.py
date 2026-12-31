@@ -274,14 +274,81 @@ async def test_a_domain_shared_by_branches_is_fetched_once() -> None:
     assert (await _checks(a))[0].observation_id == (await _checks(b))[0].observation_id
 
 
-async def test_a_slow_site_does_not_hold_up_the_batch(monkeypatch) -> None:
+async def test_a_slow_site_is_an_error_for_a_week_not_the_head_of_every_batch(monkeypatch) -> None:
+    # 2026-12-30: run 52843615720 — one employer whose site never finished was
+    # unrecorded, so every batch picked it again and waited out BATCH_SECONDS.
     monkeypatch.setattr(employer_sites, "BATCH_SECONDS", 0.5)
     slow = await _company("Langsam Bau GmbH", "info@langsam-bau.de")
     fast = await _company("Alois Mayr Bauwaren GmbH", "bewerbung@alois-mayr.at")
-    outcome = await _run(_Fetcher(_mayr(), slow={"https://langsam-bau.de/"}))
-    assert outcome["checked"] == 1 and outcome["verified"] == 1
-    assert await _checks(slow) == []  # unrecorded: picked again next batch
+    stuck = {"https://langsam-bau.de/"}
+    outcome = await _run(_Fetcher(_mayr(), slow=stuck))
+    assert (outcome["checked"], outcome["verified"], outcome["error"]) == (2, 1, 1)
     assert len(await _checks(fast)) == 1
+    [check] = await _checks(slow)
+    assert check.status == "error" and check.facts == {}
+
+    again = _Fetcher(_mayr(), slow=stuck)
+    assert (await _run(again))["checked"] == 0 and again.requested == []
+    async with SessionLocal() as s:
+        (await s.get(HubSiteCheck, check.id)).checked_at = NOW - dt.timedelta(days=8)
+        await s.commit()
+    later = _Fetcher(_mayr())
+    assert (await _run(later))["checked"] == 1 and "https://langsam-bau.de/" in later.requested
+
+
+async def test_an_employer_the_batch_never_got_to_is_not_an_error(monkeypatch) -> None:
+    monkeypatch.setattr(employer_sites, "BATCH_SECONDS", 0.3)
+    monkeypatch.setattr(employer_sites, "CONCURRENCY", 1)
+    slow = await _company("Langsam Bau GmbH", "info@langsam-bau.de", open_ads=9)
+    waiting = await _company("Alois Mayr Bauwaren GmbH", "bewerbung@alois-mayr.at", open_ads=1)
+    outcome = await _run(_Fetcher(_mayr(), slow={"https://langsam-bau.de/"}))
+    assert outcome["checked"] == 1 and outcome["error"] == 1
+    assert [c.status for c in await _checks(slow)] == ["error"]
+    assert await _checks(waiting) == []  # never asked: picked again next batch
+
+
+async def _queue(limit: int, linked: set[uuid.UUID]) -> list[uuid.UUID]:
+    async with SessionLocal() as s:
+        return [cid for cid, _ in await employer_sites._due(s, NOW, limit, linked)]
+
+
+async def test_the_queue_order_linked_then_unnamed_then_named_each_by_open_ads() -> None:
+    named_big = await _company("Eins GmbH", named_contact=True, open_ads=90)
+    named_small = await _company("Zwei GmbH", named_contact=True, open_ads=2)
+    unnamed_small = await _company("Drei GmbH", open_ads=1)
+    unnamed_big = await _company("Vier GmbH", open_ads=50)
+    linked_named = await _company("Fuenf GmbH", named_contact=True, open_ads=70)
+    linked_unnamed = await _company("Sechs GmbH", open_ads=3)
+    linked = {linked_named, linked_unnamed}
+    order = [linked_unnamed, linked_named, unnamed_big, unnamed_small, named_big, named_small]
+    for limit in range(1, 8):  # every cut, inside a group and between two
+        assert await _queue(limit, linked) == order[:limit]
+    assert await _queue(3, set()) == [unnamed_big, linked_unnamed, unnamed_small]
+
+
+async def test_the_queue_does_not_sort_the_whole_market_by_a_lookup() -> None:
+    """Ordering by EXISTS(ad contact) made Postgres look up ads and contacts
+    of all ~305k employers to pick 20: 31-39 s a batch on prod (2026-12-31).
+    A full batch of unnamed employers needs no look at the named ones."""
+    from sqlalchemy import event
+
+    from app.core.database import engine
+
+    for i in range(3):
+        await _company(f"Firma{i} GmbH", open_ads=i + 1)
+    seen: list[str] = []
+
+    def record(conn, cursor, statement, *_):
+        seen.append(statement)
+
+    event.listen(engine.sync_engine, "before_cursor_execute", record)
+    try:
+        await _queue(2, set())
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", record)
+    queue = [q for q in seen if "FROM hub_companies" in q and "ORDER BY" in q]
+    assert len(queue) == 1
+    assert "hub_ad_contacts" not in queue[0].rsplit("ORDER BY", 1)[1]
 
 
 async def test_a_suppressed_employer_takes_its_checks_with_it() -> None:
